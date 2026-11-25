@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "start": "2024-03-10T06:55:00Z",
+  "first_sweep": "2024-03-10T07:30:00Z",
+  "resumed_clock": "2024-03-10T07:35:00Z",
+  "schedules": [
+    {
+      "name": "gap-skip",
+      "cron": "30 2 10 3 *",
+      "gap": "SKIP",
+      "fold": "EARLY"
+    },
+    {
+      "name": "gap-shift",
+      "cron": "30 2,3 10 3 *",
+      "gap": "SHIFT_BY_GAP",
+      "fold": "EARLY"
+    },
+    {
+      "name": "late",
+      "cron": "25-30 3 10 3 *",
+      "gap": "SKIP",
+      "fold": "EARLY",
+      "max_age_ms": 120000
+    },
+    {
+      "name": "fold-steady",
+      "cron": "30 1 3 11 *",
+      "gap": "SKIP",
+      "fold": "BOTH"
+    },
+    {
+      "name": "fold-revised",
+      "cron": "30 1 3 11 *",
+      "gap": "SKIP",
+      "fold": "BOTH"
+    }
+  ],
+  "fold_window": [
+    "2024-11-03T05:00:00Z",
+    "2024-11-03T07:00:00Z"
+  ],
+  "second_effective": "2024-11-03T06:00:00Z"
+}

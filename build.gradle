@@ -1,0 +1,44 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm' version '2.0.21'
+    id 'application'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'org.xerial:sqlite-jdbc:3.47.1.0'
+    runtimeOnly 'org.slf4j:slf4j-nop:1.7.36'
+    testImplementation 'org.junit.platform:junit-platform-console-standalone:1.11.3'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+application {
+    mainClass = 'clockharbor.service.MainKt'
+}
+dependencyLocking {
+    lockAllConfigurations()
+}
+tasks.register('resolveAll') {
+    doLast {
+        ['compileClasspath', 'runtimeClasspath', 'testCompileClasspath', 'testRuntimeClasspath'].each {
+            configurations.named(it).get().resolve()
+        }
+    }
+}
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+        exceptionFormat 'full'
+    }
+}

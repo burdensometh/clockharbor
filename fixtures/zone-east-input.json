@@ -1,0 +1,14 @@
+{
+  "format": "clockharbor-zone-v1",
+  "zoneId": "Fixture/HarborEast",
+  "version": "fixture2024a",
+  "from": "2024-01-01T00:00:00Z",
+  "until": "2025-01-01T00:00:00Z",
+  "initialOffsetMinutes": 630,
+  "transitions": [
+    {
+      "at": "2024-10-05T15:30:00Z",
+      "offsetMinutes": 660
+    }
+  ]
+}

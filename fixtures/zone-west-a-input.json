@@ -1,0 +1,18 @@
+{
+  "format": "clockharbor-zone-v1",
+  "zoneId": "Fixture/HarborWest",
+  "version": "fixture2024a",
+  "from": "2024-01-01T00:00:00Z",
+  "until": "2025-01-01T00:00:00Z",
+  "initialOffsetMinutes": -300,
+  "transitions": [
+    {
+      "at": "2024-03-10T07:00:00Z",
+      "offsetMinutes": -240
+    },
+    {
+      "at": "2024-11-03T06:00:00Z",
+      "offsetMinutes": -300
+    }
+  ]
+}

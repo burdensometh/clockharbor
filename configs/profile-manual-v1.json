@@ -1,0 +1,6 @@
+{
+  "format": "clockharbor-profile-v1",
+  "clock": {"manual": true, "initialUtc": "2024-03-10T06:55:00Z"},
+  "planner": {"port": 0, "tickMillis": 1000, "pageSize": 1, "tickPages": 32},
+  "worker": {"leaseMillis": 10000, "timeoutMillis": 30000, "idleMillis": 0}
+}

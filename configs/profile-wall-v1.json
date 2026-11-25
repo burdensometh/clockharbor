@@ -1,0 +1,6 @@
+{
+  "format": "clockharbor-profile-v1",
+  "clock": {"manual": false, "initialUtc": null},
+  "planner": {"port": 32870, "tickMillis": 1000, "pageSize": 128, "tickPages": 8},
+  "worker": {"leaseMillis": 10000, "timeoutMillis": 30000, "idleMillis": 0}
+}
