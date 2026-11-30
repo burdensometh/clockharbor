@@ -25,7 +25,7 @@ A worker can also handle a bounded number of jobs using `--tasks` and an optiona
 
 ## Publish a schedule
 
-Register a timezone artifact with `POST /v1/zones`, then pass its returned `zoneId`, `version` and `sha256` to `POST /v1/schedules`. To install both together, submit a `clockharbor-seed-v1` document with `expectedPublication`, `zones` and `revisions` via `POST /v1/seed` or the `seed` command. All seed entries commit together after the publication compare-and-swap. Mutating HTTP requests require the numeric loopback host and `X-ClockHarbor-Control: 1`. Requests with a body use `Content-Type: application/json`.
+Register a timezone artifact with `POST /v1/zones`, then pass its returned `zoneId`, `version` and `sha256` to `POST /v1/schedules`. The request body may be a legacy `clockharbor-zone-v1` payload or a canonical `clockharbor-zone-v2` artifact; the response is always v2. To install both together, submit a `clockharbor-seed-v1` document with `expectedPublication`, `zones` and `revisions` via `POST /v1/seed` or the `seed` command. All seed entries commit together after the publication compare-and-swap. Mutating HTTP requests require the numeric loopback host and `X-ClockHarbor-Control: 1`. Requests with a body use `Content-Type: application/json`.
 
 A schedule revision contains these fields.
 
@@ -46,13 +46,23 @@ A schedule revision contains these fields.
 }
 ```
 
-This example matches the start clock in the demo profile. For wall clock runs, choose a future UTC minute and a timezone artifact that covers it. Registering an already known zone and version with identical content is idempotent. A matching version with different content is rejected. Use the actual installed provider version to freeze a timezone from the JDK.
+This example matches the start clock in the demo profile. For wall clock runs, choose a future UTC minute and a timezone artifact that covers it. Registering an already known zone and version with identical content is idempotent. A matching version with different content is rejected: a version that is already bound keeps its original binding digest and payload. Use the actual installed provider version to freeze a timezone from the JDK.
 
 ```sh
 "$bin" zone-versions --zone America/New_York
 "$bin" freeze-zone --zone America/New_York --version VERSION --from 2024-01-01T00:00:00Z --until 2025-01-01T00:00:00Z > var/zone.json
 "$bin" zone --file var/zone.json
+"$bin" check-zone --file var/zone.json
 ```
+
+### Zone artifacts
+
+Zone rules are stored as `clockharbor-zone-v2` artifacts. Each artifact carries two independent digests:
+
+- `sha256` is the binding digest. It covers the zone ID, version and rules, exactly as the legacy `clockharbor-zone-v1` canonical text did, so revision rows, occurrence rows and previews keep the binding they were published against.
+- `rulesSha256` covers only the coverage interval, initial offset and transitions. Two versions whose offsets happen to be identical therefore share `rulesSha256` but keep distinct `sha256` values, because the version is part of the binding.
+
+Both digests are recomputed from canonical text whenever an artifact is read, so a v2 artifact verifies on its own. `check-zone` does that without opening a state directory and also accepts a legacy v1 payload; `zone` re-emits the canonical v2 form. Opening an existing state directory rewrites any embedded `clockharbor-zone-v1` payloads to v2 in one transaction, leaving the `digest` column, revisions and occurrences untouched. Restore does the same after validating the staged databases, so a repaired archive always exports as a readable `chronicle-v1` whose rows re-import byte-for-byte.
 
 ## Scheduling contracts
 
@@ -69,7 +79,7 @@ The logical clock persisted by each state directory never moves backward. Real e
 | Request | Result |
 | --- | --- |
 | `GET /v1/status` | Clock, covered frontier, publication, open window, counts and drain epoch |
-| `GET /v1/schedules`, `GET /v1/zones` | Known revisions and bound artifacts |
+| `GET /v1/schedules`, `GET /v1/zones` | Known revisions and bound artifacts with binding and rules digests |
 | `GET /v1/preview?schedule=ID&from=UTC&until=UTC` | Projected future occurrences without creating work |
 | `GET /v1/trace?schedule=ID&nominal=LOCAL` | Candidate decisions by bound publication, including fold and revision exclusion |
 | `GET /v1/occurrences`, `GET /v1/occurrence?key=KEY` | Due, skipped and terminal rows, with attempt history for a single key |
@@ -84,7 +94,7 @@ Receipt and event pages return `next` and `through`. Forward those values unchan
 
 ## Durable v1 artifacts and replay
 
-SQLite files use WAL and versioned, checked tables. The separate effects database holds the action data and authoritative receipt. The scheduler records a receipt only when its effect matches the bound action and key. `chronicle-v1` is UTF-8 JSONL with a header, ordered typed rows and a footer containing the exact row count and SHA-256 of the prior records. Export captures both databases under a consistent lock order. Restore validates staged databases, cron projections, cursors, events and receipt evidence before publishing a new directory.
+SQLite files use WAL and versioned, checked tables. The separate effects database holds the action data and authoritative receipt. The scheduler records a receipt only when its effect matches the bound action and key. `chronicle-v1` is UTF-8 JSONL with a header, ordered typed rows and a footer containing the exact row count and SHA-256 of the prior records. Export captures both databases under a consistent lock order. Restore validates staged databases, cron projections, cursors, events and receipt evidence before publishing a new directory, and upgrades embedded zone payloads to v2 before the staged directory is renamed. An interrupted restore leaves any existing target state untouched.
 
 ```sh
 "$bin" export --home var/state --file var/portable-v1.jsonl
@@ -96,7 +106,7 @@ python3 scripts/demo.py --bin "$bin" --out var/demo
 "$bin" bench --home var/bench --plans 20000 --rows 100000
 ```
 
-Use fresh output directories for the demo and benchmark. The committed sample [chronicle-v1.jsonl](fixtures/chronicle-v1.jsonl) comes from a real demo run. Its gate was closed, it contained a completed receipt and it contained an independent effect pending reconciliation. The committed timezone artifacts use fixed historical rules and version hashes. The demo restarts after a planner-page commit and drain-barrier commit, interrupts after a child effect commits, compares archive bytes after restore, and checks individual records in both databases. The benchmark compares a fixed sparse calendar workload, a dense committed recovery window and an indexed selection over mostly terminal occurrences against reference results.
+Use fresh output directories for the demo and benchmark. The committed sample [chronicle-v1.jsonl](fixtures/chronicle-v1.jsonl) comes from a real demo run. Its gate was closed, it contained a completed receipt and it contained an independent effect pending reconciliation. The committed timezone inputs in [fixtures](fixtures) are legacy `clockharbor-zone-v1` documents with fixed historical rules and version hashes; the demo registers them as v2 artifacts. The demo restarts after a planner-page commit and drain-barrier commit, interrupts after a child effect commits, compares archive bytes after restore, and checks individual records in both databases. The benchmark compares a fixed sparse calendar workload, a dense committed recovery window and an indexed selection over mostly terminal occurrences against reference results.
 
 The receipt artifact pins the journal's observed sequence at the start of export and emits observed receipts in that order. Its footer validates the exact count and byte digest. Each row includes the unique effect ID and original fire time. The checker reads the artifact without opening a live state directory.
 

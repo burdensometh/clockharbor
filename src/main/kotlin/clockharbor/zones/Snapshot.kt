@@ -22,6 +22,7 @@ class ZoneSnapshot(
 ) {
     val transitions: List<Transition> = java.util.List.copyOf(transitions)
     val sha256: String
+    val rulesSha256: String
     val minimumOffset: Int
     val maximumOffset: Int
     internal val offsets: List<Int>
@@ -80,8 +81,14 @@ class ZoneSnapshot(
         maximumOffset = offsets.last()
         points = changes.map { it.at }.toLongArray()
         sha256 = Digest.text(canonicalText())
+        rulesSha256 = ZoneArtifact.rulesDigest(this)
     }
 
+    /**
+     * The binding digest has always covered the zone ID and version as well as the rules. Keeping
+     * that canonical text stable is what lets stored revisions and occurrence rows keep referring
+     * to the artifact they were published against after the payload moves to v2.
+     */
     fun canonicalText(): String = buildString {
         appendLine("clockharbor-zone-v1")
         appendLine(zoneId)

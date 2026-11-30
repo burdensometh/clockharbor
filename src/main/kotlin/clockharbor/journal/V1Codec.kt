@@ -63,6 +63,9 @@ class V1Codec {
                         main.update("DELETE FROM meta")
                         val result = readConsistent(main, ledger, input)
                         ChronicleAudit.verify(main, ledger)
+                        // Restored state is canonical: legacy embedded zone rules become v2 artifacts
+                        // before the staged directory can be published.
+                        PlanTx(main).migrateZoneArtifacts()
                         result
                     }
                 }
@@ -116,6 +119,7 @@ class V1Codec {
         val digest = LinesDigest()
         digest.include(headerLine)
         val indexes = dumpTables.withIndex().associate { (index, table) -> table.name to index }
+        val zoneBindings = HashMap<String, String>()
         var at = 0
         var rows = 0L
         while (true) {
@@ -135,7 +139,16 @@ class V1Codec {
             at = tableIndex
             val table = dumpTables[tableIndex]
             val db = if (table.effect) ledger else main
-            check(db.update(table.insert, *readRow(table, envelope.obj("row"))) == 1)
+            val row = envelope.obj("row")
+            if (table.name == "zones") {
+                row.fields(table.columnNames)
+                val key = "${row.string("zone_id")}/${row.string("version")}"
+                val previous = zoneBindings.put(key, row.string("digest"))
+                require(previous == null || previous == row.string("digest")) {
+                    "chronicle binds zone version $key to two digests"
+                }
+            }
+            check(db.update(table.insert, *readRow(table, row)) == 1)
             digest.include(line)
             rows++
         }

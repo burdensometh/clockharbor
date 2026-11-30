@@ -36,4 +36,12 @@ class SnapshotCatalog(private val repository: SnapshotRepository) {
     }
 
     fun bindings(): List<ZoneBinding> = repository.zoneBindings()
+
+    /**
+     * Loads every bound artifact and re-verifies both digests. A v2 artifact can be checked
+     * without any journal history because the rules digest is derived from canonical rules text.
+     */
+    fun artifacts(): List<Pair<ZoneBinding, ZoneArtifact>> = bindings().map { binding ->
+        binding to ZoneArtifact.of(load(binding))
+    }
 }

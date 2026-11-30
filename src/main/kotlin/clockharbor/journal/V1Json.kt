@@ -15,6 +15,8 @@ import clockharbor.planner.PlanWindow
 import clockharbor.planner.SortKey
 import clockharbor.zones.Digest
 import clockharbor.zones.Transition
+import clockharbor.zones.ZoneArtifact
+import clockharbor.zones.ZoneArtifactFormat
 import clockharbor.zones.ZoneSnapshot
 import com.google.gson.JsonObject
 import java.time.Instant
@@ -23,12 +25,29 @@ object V1Json {
     fun objectText(text: String): JsonObject = RecordJson.parse(text).objectValue()
     fun utc(value: Long): String = Instant.ofEpochMilli(value).toString()
 
+    /**
+     * Reads either a legacy `clockharbor-zone-v1` payload or a self-describing
+     * `clockharbor-zone-v2` artifact.
+     *
+     * Both digests are derived from canonical text, so a v2 artifact can be verified on its own:
+     * the binding digest includes the zone ID and version while the rules digest covers only the
+     * civil-time rules. A v1 payload is accepted for backward compatibility and upgraded by the
+     * writer, never trusted for a digest it does not carry.
+     */
     fun readZone(obj: JsonObject): ZoneSnapshot {
-        obj.fields(
-            setOf("format", "zoneId", "version", "from", "until", "initialOffsetMinutes", "transitions"),
-            setOf("sha256"),
-        )
-        require(obj.string("format") == "clockharbor-zone-v1") { "unsupported zone format" }
+        val format = ZoneArtifactFormat.of(obj.string("format"))
+        when (format) {
+            ZoneArtifactFormat.V1 -> obj.fields(
+                setOf("format", "zoneId", "version", "from", "until", "initialOffsetMinutes", "transitions"),
+                setOf("sha256"),
+            )
+            ZoneArtifactFormat.V2 -> obj.fields(
+                setOf(
+                    "format", "zoneId", "version", "from", "until", "initialOffsetMinutes", "transitions",
+                    "sha256", "rulesSha256",
+                ),
+            )
+        }
         val transitions = obj.array("transitions")
         require(transitions.size() <= 512) { "zone snapshot exceeds 512 transitions" }
         val snapshot = ZoneSnapshot(
@@ -45,12 +64,34 @@ object V1Json {
         if (obj.has("sha256")) {
             require(obj.string("sha256") == snapshot.sha256) { "zone digest differs from canonical content" }
         }
+        if (format == ZoneArtifactFormat.V2) {
+            require(obj.string("rulesSha256") == ZoneArtifact.rulesDigest(snapshot)) {
+                "zone rules digest differs from canonical rules"
+            }
+        }
         return snapshot
     }
 
+    /** Emits the canonical v2 artifact, including the binding and rules digests. */
     fun zone(snapshot: ZoneSnapshot): JsonObject {
+        val artifact = ZoneArtifact.of(snapshot)
         return record(
-            "format" to "clockharbor-zone-v1",
+            "format" to ZoneArtifactFormat.V2.wire,
+            "zoneId" to snapshot.zoneId,
+            "version" to snapshot.version,
+            "from" to utc(snapshot.from),
+            "until" to utc(snapshot.until),
+            "initialOffsetMinutes" to snapshot.initialOffsetMinutes,
+            "transitions" to records(snapshot.transitions.map { record("at" to utc(it.at), "offsetMinutes" to it.offsetMinutes) }),
+            "sha256" to artifact.sha256,
+            "rulesSha256" to artifact.rulesSha256,
+        )
+    }
+
+    /** Emits the legacy v1 payload. Only used to recognise and migrate archived artifacts. */
+    fun legacyZone(snapshot: ZoneSnapshot): JsonObject {
+        return record(
+            "format" to ZoneArtifactFormat.V1.wire,
             "zoneId" to snapshot.zoneId,
             "version" to snapshot.version,
             "from" to utc(snapshot.from),

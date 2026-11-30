@@ -10,9 +10,11 @@ import clockharbor.executor.WorkerLoopOptions
 import clockharbor.journal.V1Codec
 import clockharbor.journal.V1Json
 import clockharbor.journal.record
+import clockharbor.journal.string
 import clockharbor.journal.dispatchHint
 import clockharbor.journal.audit
 import clockharbor.planner.OccurrenceKey
+import clockharbor.zones.ZoneArtifactFormat
 import com.google.gson.JsonObject
 import java.nio.file.Path
 import kotlin.system.exitProcess
@@ -25,6 +27,7 @@ ClockHarbor v1
   export --home PATH --file PATH
   restore --home NEW_PATH --file PATH
   zone --file PATH
+  check-zone --file PATH
   seed --file PATH [--home PATH | --canonical]
   zone-versions --zone ID
   freeze-zone --zone ID --version VERSION --from UTC --until UTC
@@ -63,6 +66,7 @@ internal class CommandLine(private val emit: (JsonObject) -> Unit = ::emitRecord
             "export" -> export(options)
             "restore" -> restore(options)
             "zone" -> zone(options)
+            "check-zone" -> checkZone(options)
             "seed" -> seed(options)
             "zone-versions" -> emit(ZoneCommands.available(options))
             "freeze-zone" -> emit(ZoneCommands.freeze(options))
@@ -211,6 +215,26 @@ internal class CommandLine(private val emit: (JsonObject) -> Unit = ::emitRecord
         val path = options.path("file")
         val text = readText(path, 256 * 1024)
         emit(V1Json.zone(V1Json.readZone(V1Json.objectText(text))))
+    }
+
+    /**
+     * Verifies one standalone artifact without opening a state directory. Both digests are
+     * recomputed from canonical text, which also works for a legacy v1 payload.
+     */
+    private fun checkZone(args: List<String>) {
+        val options = Arguments(args, setOf("file"))
+        val text = readText(options.path("file"), 256 * 1024)
+        val encoded = V1Json.objectText(text)
+        val snapshot = V1Json.readZone(encoded)
+        val format = ZoneArtifactFormat.of(encoded.string("format"))
+        emit(record(
+            "format" to format.wire,
+            "zoneId" to snapshot.zoneId,
+            "version" to snapshot.version,
+            "sha256" to snapshot.sha256,
+            "rulesSha256" to snapshot.rulesSha256,
+            "verified" to true,
+        ))
     }
 
     private fun profile(args: List<String>) {

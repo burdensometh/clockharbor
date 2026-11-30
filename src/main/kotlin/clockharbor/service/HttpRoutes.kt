@@ -26,8 +26,11 @@ internal class HttpRoutes(private val state: RuntimeState, private val pageSize:
             }
             "GET /v1/zones" -> {
                 input.query()
-                record("zones" to records(state.zones.bindings().map {
-                    record("zoneId" to it.key.zoneId, "version" to it.key.version, "sha256" to it.sha256)
+                record("zones" to records(state.zones.artifacts().map { (binding, artifact) ->
+                    record(
+                        "zoneId" to binding.key.zoneId, "version" to binding.key.version,
+                        "sha256" to binding.sha256, "rulesSha256" to artifact.rulesSha256,
+                    )
                 }))
             }
             "POST /v1/zones" -> register(input)

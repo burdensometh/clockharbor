@@ -22,12 +22,16 @@ class Journal(val home: Path) : SnapshotRepository {
             )
             db.update("INSERT INTO clock_mode VALUES(1,?) ON CONFLICT(singleton) DO NOTHING", manual)
             check(PlanTx(db).manual() == manual) { "state directory was initialized with a different clock mode" }
+            PlanTx(db).migrateZoneArtifacts()
         }
     }
 
     fun open() {
         check(java.nio.file.Files.isRegularFile(home.resolve("journal.sqlite"))) { "journal does not exist at $home" }
         sqlite.initialize()
+        if (read { it.hasLegacyZoneArtifacts() }) {
+            sqlite.write { db -> PlanTx(db).migrateZoneArtifacts() }
+        }
         read { tx ->
             tx.coveredUntil()
             tx.manual()
