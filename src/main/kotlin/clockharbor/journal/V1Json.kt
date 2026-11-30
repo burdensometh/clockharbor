@@ -3,6 +3,7 @@ package clockharbor.journal
 import clockharbor.calendar.ActionSpec
 import clockharbor.calendar.CivilTime
 import clockharbor.calendar.Cron
+import clockharbor.calendar.Execution
 import clockharbor.calendar.FoldPolicy
 import clockharbor.calendar.GapPolicy
 import clockharbor.calendar.Lateness
@@ -67,6 +68,7 @@ object V1Json {
                 "scheduleId", "expectedRevision", "effectiveAt", "cron", "zoneId", "zoneVersion",
                 "zoneSha256", "gapPolicy", "foldPolicy", "lateness", "action", "retry",
             ),
+            setOf("execution"),
         )
         val late = obj.obj("lateness").fields(setOf("mode", "maxAgeMillis"))
         val retry = obj.obj("retry").fields(setOf("maxAttempts", "delayMillis"))
@@ -76,6 +78,7 @@ object V1Json {
             obj.choice<GapPolicy>("gapPolicy"), obj.choice<FoldPolicy>("foldPolicy"),
             Lateness(late.choice<LatenessMode>("mode"), late.integer("maxAgeMillis")), readAction(obj.obj("action")),
             RetryPolicy(retry.int("maxAttempts"), retry.integer("delayMillis")),
+            if (obj.has("execution")) obj.choice<Execution>("execution") else Execution.PARALLEL,
         )
     }
 
@@ -88,6 +91,7 @@ object V1Json {
             "lateness" to record("mode" to draft.lateness.mode, "maxAgeMillis" to draft.lateness.maxAgeMillis),
             "action" to action(draft.action),
             "retry" to record("maxAttempts" to draft.retry.maxAttempts, "delayMillis" to draft.retry.delayMillis),
+            "execution" to draft.execution,
         )
     }
 

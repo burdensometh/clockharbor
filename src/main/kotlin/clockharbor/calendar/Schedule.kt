@@ -3,6 +3,7 @@ package clockharbor.calendar
 enum class GapPolicy { SKIP, SHIFT_BY_GAP }
 enum class FoldPolicy { EARLY, LATE, BOTH }
 enum class LatenessMode { ALL, MAX_AGE }
+enum class Execution { PARALLEL, SERIAL }
 
 data class Lateness(val mode: LatenessMode, val maxAgeMillis: Long = 0) {
     init {
@@ -51,6 +52,7 @@ data class RevisionDraft(
     val lateness: Lateness,
     val action: ActionSpec,
     val retry: RetryPolicy,
+    val execution: Execution = Execution.PARALLEL,
 ) {
     init {
         checkedId(scheduleId, "schedule ID")

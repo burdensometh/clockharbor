@@ -77,9 +77,20 @@ fun PlanTx.dispatchSummary(schedule: String?): DispatchSummary {
     } else {
         db.one(
             """
-            SELECT occurrence_key FROM occurrences
-            WHERE state='READY' AND schedule=? AND due<=? AND (retry_at IS NULL OR retry_at<=?)
-            ORDER BY due,schedule,revision,nominal,fold LIMIT 1
+            SELECT o.occurrence_key FROM occurrences o
+            WHERE o.state='READY' AND o.schedule=? AND o.due<=? AND (o.retry_at IS NULL OR o.retry_at<=?)
+              AND (
+                coalesce(json_extract(
+                    (SELECT payload FROM revisions
+                     WHERE schedule=o.schedule AND number=o.revision),
+                    '$.execution'
+                ), 'PARALLEL') = 'PARALLEL'
+                OR NOT EXISTS (
+                    SELECT 1 FROM attempts a
+                    WHERE a.closed IS NULL AND a.occurrence_key LIKE o.schedule || '/%'
+                )
+              )
+            ORDER BY o.due,o.schedule,o.revision,o.nominal,o.fold LIMIT 1
             """,
             schedule, clock, clock,
         ) { OccurrenceKey.parse(getString(1)) }

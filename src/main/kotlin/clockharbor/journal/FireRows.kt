@@ -12,9 +12,21 @@ import java.sql.ResultSet
 fun PlanTx.nextReady(now: Long): Occurrence? {
     return db.one(
         """
-        SELECT * FROM occurrences
-        WHERE state='READY' AND due<=? AND (retry_at IS NULL OR retry_at<=?)
-        ORDER BY due,schedule,revision,nominal,fold LIMIT 1
+        SELECT o.* FROM occurrences o
+        WHERE o.state='READY' AND o.due<=? AND (o.retry_at IS NULL OR o.retry_at<=?)
+          AND (
+            coalesce(json_extract(
+                (SELECT payload FROM revisions
+                 WHERE schedule=o.schedule AND number=o.revision),
+                '$.execution'
+            ), 'PARALLEL') = 'PARALLEL'
+            OR NOT EXISTS (
+                SELECT 1 FROM attempts a
+                WHERE a.closed IS NULL
+                  AND a.occurrence_key LIKE o.schedule || '/%'
+            )
+          )
+        ORDER BY o.due,o.schedule,o.revision,o.nominal,o.fold LIMIT 1
         """,
         now, now, read = ::occurrenceRow,
     )

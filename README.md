@@ -42,9 +42,12 @@ A schedule revision contains these fields.
   "foldPolicy": "BOTH",
   "lateness": {"mode": "MAX_AGE", "maxAgeMillis": 120000},
   "action": {"id": "record", "subject": "morning-check", "text": "fixture"},
-  "retry": {"maxAttempts": 3, "delayMillis": 1000}
+  "retry": {"maxAttempts": 3, "delayMillis": 1000},
+  "execution": "PARALLEL"
 }
 ```
+
+`execution` is optional and defaults to `PARALLEL`, so revisions published before this field existed still load unchanged. A `SERIAL` revision bounds how its own schedule's occurrences may overlap; it never affects other schedules.
 
 This example matches the start clock in the demo profile. For wall clock runs, choose a future UTC minute and a timezone artifact that covers it. Registering an already known zone and version with identical content is idempotent. A matching version with different content is rejected. Use the actual installed provider version to freeze a timezone from the JDK.
 
@@ -60,6 +63,7 @@ This example matches the start clock in the demo profile. For wall clock runs, c
 - The selected immutable revision owns projections whose resolved UTC falls in its half-open activation interval. A gap policy can skip a label or shift it by the offset difference. The skip record is anchored at the transition with no time eligible for firing. Fold ordinals are assigned across the two distinct UTC instants before policy selection. Two labels shifted to one instant remain two separate occurrence keys.
 - The planner freezes its UTC interval, publication cutoff and effective as-of time when it opens a sweep. Each page atomically commits occurrence rows and its full ordered cursor. Only a completed window advances coverage. The `MAX_AGE` policy records a skip for a due instant strictly older than the as-of time minus the configured age. Zone coverage failure leaves the last complete frontier in place. Install a new revision with broader coverage before the current artifact's coverage ends.
 - Claims are assigned in earliest due order with deterministic ties among currently eligible rows. A lease expires at its deadline. The current token fences renewals, worker authorization and ordinary completion. A known no-effect result follows the bound retry policy. A missing or uncertain reply can be reconciled with the independent effect ledger. The token and effect are checked with a consistent lock order. The same occurrence and action produce at most one committed effect, even if an earlier worker exited around the commit.
+- A revision may opt into `SERIAL` execution; otherwise the plan stays `PARALLEL`. While any occurrence of a serial plan holds an active claim, the plan's other ready occurrences remain queued and are skipped during claim selection. Independent plans are never blocked and keep claiming in global earliest-due order. A lost worker does not release the gate: its expired claim still counts as active, so siblings cannot interleave before the same occurrence is taken over under its original key and attempt, or settled through effect-ledger reconciliation. Only once recovery or reconciliation closes the claim may the next occurrence start, which keeps the plan's executable occurrences in due order. Because every claim decision runs in one serialized write transaction, two workers racing for the same serial plan start at most one occurrence.
 - A persistent drain closes admission for new work, retries and takeovers. It allows existing valid claims to complete or renew and accepts trusted effect evidence. Repeating a drain request ID reports the original epoch without closing a subsequently reopened gate. Explicit resume compares the current epoch and opens the next one. Timeout reports remaining in-flight keys and keeps the gate closed. The planner can still materialize new rows while drain is closed.
 
 The logical clock persisted by each state directory never moves backward. Real execution writes wall-clock time in the effects ledger. Virtual time is only for scheduling and tests.
