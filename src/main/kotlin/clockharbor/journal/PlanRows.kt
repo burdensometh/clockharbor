@@ -146,7 +146,58 @@ fun PlanTx.commitPage(window: PlanWindow, items: List<Occurrence>, complete: Boo
             "cursor" to cursor?.occurrence?.external(), "cursorAnchor" to cursor?.anchor,
         ),
     )
+    if (complete) {
+        applyBacklogMerge(window)
+    }
     return window.copy(cursor = cursor, complete = complete, rows = count)
+}
+
+/**
+ * Releases the held downtime backlog of a just-completed window. For every schedule the newest
+ * held occurrence in frozen occurrence order becomes ready as the representative; every earlier
+ * held occurrence of the same schedule is marked superseded by that representative. The merge is
+ * a pure function of the durable window rows, so an interrupted sweep reaches the same
+ * representative after a reopen. Held rows never left the READY state visible to workers, so no
+ * claim can have observed them before this point.
+ */
+private fun PlanTx.applyBacklogMerge(window: PlanWindow) {
+    val schedules = db.query(
+        "SELECT DISTINCT schedule FROM occurrences WHERE window_id=? AND state='HELD' ORDER BY schedule",
+        window.id,
+    ) { getString(1) }
+    for (schedule in schedules) {
+        val held = db.query(
+            """
+            SELECT * FROM occurrences
+            WHERE window_id=? AND schedule=? AND state='HELD'
+            ORDER BY anchor,revision,nominal,fold
+            """,
+            window.id, schedule, read = ::occurrenceRow,
+        )
+        val representative = held.last()
+        check(db.update(
+            "UPDATE occurrences SET state='READY' WHERE occurrence_key=? AND state='HELD'",
+            representative.key.external(),
+        ) == 1)
+        for (item in held.dropLast(1)) {
+            check(db.update(
+                "UPDATE occurrences SET state='SUPERSEDED',superseded_by=? WHERE occurrence_key=? AND state='HELD'",
+                representative.key.external(), item.key.external(),
+            ) == 1)
+        }
+        if (held.size > 1) {
+            appendEvent(
+                JournalEventKind.BACKLOG_MERGED,
+                record(
+                    "window" to window.id,
+                    "representative" to representative.key.external(),
+                    "representativeAnchor" to representative.anchor,
+                    "superseded" to held.size - 1,
+                ),
+                schedule, representative.key,
+            )
+        }
+    }
 }
 
 private fun PlanTx.insertOccurrence(row: Occurrence) {
@@ -154,12 +205,12 @@ private fun PlanTx.insertOccurrence(row: Occurrence) {
         """
         INSERT INTO occurrences(
             occurrence_key,schedule,revision,nominal,fold,anchor,due,offset_minutes,decision,window_id,
-            as_of,action_digest,state,attempts,retry_at,failure
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            as_of,action_digest,state,attempts,retry_at,failure,superseded_by
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         row.key.external(), row.key.scheduleId, row.key.revision, row.key.nominal, row.key.fold, row.anchor,
         row.due, row.offsetMinutes, row.decision.name, row.window, row.asOf, row.actionSha256,
-        row.state.name, row.attempts, row.retryAt, row.failure,
+        row.state.name, row.attempts, row.retryAt, row.failure, row.supersededBy?.external(),
     ) == 1)
 }
 
@@ -203,6 +254,7 @@ internal fun occurrenceRow(row: ResultSet): Occurrence {
         Decision.valueOf(row.getString("decision")), row.getLong("window_id"), row.getLong("as_of"),
         row.getString("action_digest"), OccurrenceState.valueOf(row.getString("state")), row.getInt("attempts"),
         row.optionalLong("retry_at"), row.getString("failure"),
+        row.getString("superseded_by")?.let(OccurrenceKey::parse),
     )
 }
 

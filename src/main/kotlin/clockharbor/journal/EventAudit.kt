@@ -1,8 +1,10 @@
 package clockharbor.journal
 
+import clockharbor.calendar.CivilTime
 import clockharbor.calendar.checkedId
 import clockharbor.calendar.isDigest
 import clockharbor.planner.OccurrenceKey
+import clockharbor.planner.OccurrenceState
 import java.sql.Connection
 
 internal object EventAudit {
@@ -55,6 +57,21 @@ internal object EventAudit {
                     val occurrence = checkNotNull(tx.occurrence(key))
                     check(occurrence.window == window.id && occurrence.anchor == row.integer("cursorAnchor"))
                 }
+            }
+            JournalEventKind.BACKLOG_MERGED -> {
+                row.fields(setOf("window", "representative", "representativeAnchor", "superseded"))
+                val representative = OccurrenceKey.parse(row.string("representative"))
+                check(event.schedule == representative.scheduleId && event.key == representative)
+                val window = window(tx, row.integer("window"))
+                val occurrence = checkNotNull(tx.occurrence(representative))
+                check(occurrence.window == window.id && occurrence.anchor == row.integer("representativeAnchor"))
+                check(occurrence.state != OccurrenceState.HELD && occurrence.state != OccurrenceState.SUPERSEDED)
+                check(window.complete && occurrence.anchor < CivilTime.floorMinute(window.asOf))
+                val superseded = tx.db.one(
+                    "SELECT count(*) FROM occurrences WHERE window_id=? AND schedule=? AND superseded_by=?",
+                    window.id, representative.scheduleId, representative.external(),
+                ) { getLong(1) }
+                check(superseded == row.integer("superseded") && superseded > 0)
             }
             JournalEventKind.CLAIM_GRANTED -> {
                 row.fields(setOf("attempt", "worker", "leaseUntil", "epoch"))

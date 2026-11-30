@@ -153,9 +153,13 @@ class V1Codec {
     }
 
     private fun readRow(table: DumpTable, row: JsonObject): Array<Any?> {
-        row.fields(table.columnNames)
+        // Columns added after the first chronicle release are optional; an archive written
+        // before they existed reads them as null. Unknown columns remain rejected.
+        val unknown = row.keySet() - table.columnNames
+        require(unknown.isEmpty()) { "unknown ${table.name} chronicle columns: $unknown" }
         return table.columns.map { column ->
-            if (row.get(column.name).isJsonNull) {
+            val value = row.get(column.name)
+            if (value == null || value.isJsonNull) {
                 require(column.optional) { "${table.name}.${column.name} cannot be null" }
                 null
             } else {

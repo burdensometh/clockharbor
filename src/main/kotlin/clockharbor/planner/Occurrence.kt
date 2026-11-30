@@ -6,7 +6,7 @@ import clockharbor.calendar.checkedId
 import clockharbor.calendar.isDigest
 import clockharbor.zones.Decision
 
-enum class OccurrenceState { READY, CLAIMED, FIRED, FAILED, SKIPPED_GAP, SKIPPED_LATE }
+enum class OccurrenceState { READY, CLAIMED, FIRED, FAILED, SKIPPED_GAP, SKIPPED_LATE, HELD, SUPERSEDED }
 
 data class OccurrenceKey(val scheduleId: String, val revision: Int, val nominal: String, val fold: Int) {
     init {
@@ -58,6 +58,7 @@ data class Occurrence(
     val attempts: Int = 0,
     val retryAt: Long? = null,
     val failure: String? = null,
+    val supersededBy: OccurrenceKey? = null,
 ) {
     val order: SortKey get() = SortKey(anchor, key)
 
@@ -73,6 +74,16 @@ data class Occurrence(
             "gap skip state and policy disagree"
         }
         require((key.fold == 1) == (decision == Decision.FOLD_LATE)) { "inconsistent fold ordinal" }
+        require((state == OccurrenceState.SUPERSEDED) == (supersededBy != null)) {
+            "superseded occurrence and its representative reference disagree"
+        }
+        require(supersededBy == null || (supersededBy.scheduleId == key.scheduleId && supersededBy != key)) {
+            "occurrence representative must be a different occurrence of the same schedule"
+        }
+        require(
+            state != OccurrenceState.HELD && state != OccurrenceState.SUPERSEDED ||
+                (attempts == 0 && retryAt == null && failure == null)
+        ) { "held or superseded occurrence carries dispatch history" }
     }
 
     fun compatible(revision: Revision): Boolean {

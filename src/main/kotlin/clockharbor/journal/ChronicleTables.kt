@@ -48,7 +48,7 @@ internal val dumpTables = listOf(
         "occurrences",
         columns(
             "occurrence_key:s schedule:s revision:i nominal:s fold:i anchor:i due:i? offset_minutes:i? " +
-                "decision:s window_id:i as_of:i action_digest:s state:s attempts:i retry_at:i? failure:s?",
+                "decision:s window_id:i as_of:i action_digest:s state:s attempts:i retry_at:i? failure:s? superseded_by:s?",
         ),
         "anchor,schedule,revision,nominal,fold",
     ),

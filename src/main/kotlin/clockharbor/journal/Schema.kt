@@ -70,18 +70,24 @@ internal val journalSchema = listOf(
         window_id INTEGER NOT NULL REFERENCES windows(id),
         as_of INTEGER NOT NULL,
         action_digest TEXT NOT NULL,
-        state TEXT NOT NULL CHECK(state IN ('READY','CLAIMED','FIRED','FAILED','SKIPPED_GAP','SKIPPED_LATE')),
+        state TEXT NOT NULL CHECK(state IN ('READY','CLAIMED','FIRED','FAILED','SKIPPED_GAP','SKIPPED_LATE','HELD','SUPERSEDED')),
         attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts>=0 AND attempts<=16),
         retry_at INTEGER,
         failure TEXT,
+        superseded_by TEXT REFERENCES occurrences(occurrence_key) DEFERRABLE INITIALLY DEFERRED,
         UNIQUE(schedule,revision,nominal,fold),
         FOREIGN KEY(schedule,revision) REFERENCES revisions(schedule,number),
-        CHECK((due IS NULL)=(state='SKIPPED_GAP'))
+        CHECK((due IS NULL)=(state='SKIPPED_GAP')),
+        CHECK((superseded_by IS NULL)=(state<>'SUPERSEDED'))
     ) STRICT
     """,
     """
     CREATE INDEX ready_due ON occurrences(due,schedule,revision,nominal,fold,retry_at)
     WHERE state='READY'
+    """,
+    """
+    CREATE INDEX held_window ON occurrences(window_id,schedule,anchor,revision,nominal,fold)
+    WHERE state='HELD'
     """,
     "CREATE INDEX occurrence_order ON occurrences(anchor,schedule,revision,nominal,fold)",
     "CREATE INDEX occurrence_window ON occurrences(window_id,anchor,schedule,revision,nominal,fold)",

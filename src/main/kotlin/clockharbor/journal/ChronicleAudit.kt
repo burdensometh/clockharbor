@@ -1,5 +1,6 @@
 package clockharbor.journal
 
+import clockharbor.calendar.BacklogMerge
 import clockharbor.calendar.CivilTime
 import clockharbor.calendar.checkedId
 import clockharbor.claims.EffectReceipt
@@ -28,6 +29,7 @@ internal object ChronicleAudit {
         val windows = verifyWindows(tx)
         val resolvers = zones.mapValues { ZoneResolver(it.value) }
         verifyOccurrences(main, revisions, windows, resolvers)
+        verifyMergeClosure(main, revisions, windows)
         PlanClosure(zones).verify(tx, windows.values)
         verifyAttemptState(main, floor, tx.drainState().epoch)
         verifyEffects(main, ledger, revisions)
@@ -126,9 +128,19 @@ internal object ChronicleAudit {
         check(item.retryAt == null || (item.state == OccurrenceState.READY && item.attempts > 0 && item.failure != null)) {
             "retry metadata disagrees with occurrence state"
         }
+        val mergeCandidate = mergeCandidate(item, revision, window)
         when (item.state) {
             OccurrenceState.SKIPPED_GAP, OccurrenceState.SKIPPED_LATE -> {
                 check(item.attempts == 0 && item.failure == null) { "skipped occurrence has dispatch history" }
+            }
+            OccurrenceState.HELD, OccurrenceState.SUPERSEDED -> {
+                check(item.attempts == 0 && item.failure == null && item.retryAt == null) {
+                    "merged occurrence has dispatch history"
+                }
+                check(mergeCandidate) { "merge state without a merge-enabled backlog anchor" }
+                check((item.state == OccurrenceState.HELD) != window.complete) {
+                    "merge state disagrees with window completion"
+                }
             }
             OccurrenceState.CLAIMED, OccurrenceState.FIRED -> {
                 check(item.attempts > 0 && item.failure == null) { "claim or fire lacks successful dispatch metadata" }
@@ -137,6 +149,54 @@ internal object ChronicleAudit {
                 check(item.attempts > 0 && item.failure != null) { "failed occurrence lacks attempt evidence" }
             }
             OccurrenceState.READY -> Unit
+        }
+        check(!mergeCandidate || window.complete || item.state == OccurrenceState.HELD) {
+            "merge candidate escaped its window before completion"
+        }
+    }
+
+    private fun mergeCandidate(
+        item: Occurrence,
+        revision: clockharbor.calendar.Revision,
+        window: PlanWindow,
+    ): Boolean {
+        // Only runnable backlog is held for the merge; gap and lateness skips stay terminal.
+        val due = item.due ?: return false
+        return revision.draft.backlogMerge == BacklogMerge.LATEST &&
+            item.anchor < CivilTime.floorMinute(window.asOf) &&
+            !revision.draft.lateness.expired(due, window.asOf)
+    }
+
+    private fun verifyMergeClosure(
+        main: Connection,
+        revisions: Map<Pair<String, Int>, clockharbor.calendar.Revision>,
+        windows: Map<Long, PlanWindow>,
+    ) {
+        for (window in windows.values) {
+            val rows = main.query(
+                "SELECT * FROM occurrences WHERE window_id=? ORDER BY anchor,schedule,revision,nominal,fold",
+                window.id, read = ::occurrenceRow,
+            )
+            val groups = rows.filter { row ->
+                mergeCandidate(row, checkNotNull(revisions[row.key.scheduleId to row.key.revision]), window)
+            }.groupBy { it.key.scheduleId }
+            for ((schedule, group) in groups) {
+                if (!window.complete) {
+                    check(group.all { it.state == OccurrenceState.HELD }) {
+                        "unreleased merge backlog for $schedule in window ${window.id}"
+                    }
+                    continue
+                }
+                val representative = group.last()
+                check(representative.state != OccurrenceState.HELD && representative.state != OccurrenceState.SUPERSEDED) {
+                    "newest backlog row for $schedule in window ${window.id} is not its merge representative"
+                }
+                check(group.dropLast(1).all {
+                    it.state == OccurrenceState.SUPERSEDED && it.supersededBy == representative.key
+                }) {
+                    "superseded rows for $schedule in window ${window.id} do not name their representative"
+                }
+            }
         }
     }
 

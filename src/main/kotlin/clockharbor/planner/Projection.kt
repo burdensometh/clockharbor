@@ -1,5 +1,6 @@
 package clockharbor.planner
 
+import clockharbor.calendar.BacklogMerge
 import clockharbor.calendar.CivilTime
 import clockharbor.calendar.RevisionSlice
 import clockharbor.zones.Decision
@@ -54,6 +55,10 @@ class Projection(private val catalog: SnapshotCatalog) {
         val localUntil = CivilTime.local(slice.until + resolver.maximumOffsetMillis)
         val revision = slice.revision
         val draft = revision.draft
+        // Runnable backlog strictly older than the frozen as-of minute of a durable window is
+        // held for the backlog merge when the revision opts in; the on-time minute stays READY.
+        val mergeBacklog = windowId != null && draft.backlogMerge == BacklogMerge.LATEST
+        val reference = CivilTime.floorMinute(asOf)
         val heap = PriorityQueue<Occurrence>(compareBy { it.order })
 
         for (nominal in draft.cron.between(localStart, localUntil)) {
@@ -73,6 +78,7 @@ class Projection(private val catalog: SnapshotCatalog) {
                 val state = when {
                     resolution.policy == Decision.GAP_SKIP -> OccurrenceState.SKIPPED_GAP
                     due != null && draft.lateness.expired(due, asOf) -> OccurrenceState.SKIPPED_LATE
+                    mergeBacklog && resolution.anchor < reference -> OccurrenceState.HELD
                     else -> OccurrenceState.READY
                 }
                 heap.add(

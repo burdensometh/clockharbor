@@ -4,6 +4,13 @@ enum class GapPolicy { SKIP, SHIFT_BY_GAP }
 enum class FoldPolicy { EARLY, LATE, BOTH }
 enum class LatenessMode { ALL, MAX_AGE }
 
+/**
+ * Optional downtime backfill merge. LATEST holds runnable occurrences that resolve strictly
+ * before the frozen as-of minute of their planner window, then releases only the newest one
+ * when the window completes and records the others as superseded by that representative.
+ */
+enum class BacklogMerge { NONE, LATEST }
+
 data class Lateness(val mode: LatenessMode, val maxAgeMillis: Long = 0) {
     init {
         require(
@@ -51,6 +58,7 @@ data class RevisionDraft(
     val lateness: Lateness,
     val action: ActionSpec,
     val retry: RetryPolicy,
+    val backlogMerge: BacklogMerge = BacklogMerge.NONE,
 ) {
     init {
         checkedId(scheduleId, "schedule ID")

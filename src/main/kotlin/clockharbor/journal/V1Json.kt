@@ -1,6 +1,7 @@
 package clockharbor.journal
 
 import clockharbor.calendar.ActionSpec
+import clockharbor.calendar.BacklogMerge
 import clockharbor.calendar.CivilTime
 import clockharbor.calendar.Cron
 import clockharbor.calendar.FoldPolicy
@@ -67,6 +68,7 @@ object V1Json {
                 "scheduleId", "expectedRevision", "effectiveAt", "cron", "zoneId", "zoneVersion",
                 "zoneSha256", "gapPolicy", "foldPolicy", "lateness", "action", "retry",
             ),
+            setOf("backlogMerge"),
         )
         val late = obj.obj("lateness").fields(setOf("mode", "maxAgeMillis"))
         val retry = obj.obj("retry").fields(setOf("maxAttempts", "delayMillis"))
@@ -76,6 +78,7 @@ object V1Json {
             obj.choice<GapPolicy>("gapPolicy"), obj.choice<FoldPolicy>("foldPolicy"),
             Lateness(late.choice<LatenessMode>("mode"), late.integer("maxAgeMillis")), readAction(obj.obj("action")),
             RetryPolicy(retry.int("maxAttempts"), retry.integer("delayMillis")),
+            if (obj.has("backlogMerge")) obj.choice<BacklogMerge>("backlogMerge") else BacklogMerge.NONE,
         )
     }
 
@@ -88,7 +91,11 @@ object V1Json {
             "lateness" to record("mode" to draft.lateness.mode, "maxAgeMillis" to draft.lateness.maxAgeMillis),
             "action" to action(draft.action),
             "retry" to record("maxAttempts" to draft.retry.maxAttempts, "delayMillis" to draft.retry.delayMillis),
-        )
+        ).apply {
+            if (draft.backlogMerge != BacklogMerge.NONE) {
+                addProperty("backlogMerge", draft.backlogMerge.name)
+            }
+        }
     }
 
     fun revision(revision: Revision): JsonObject {
@@ -117,7 +124,7 @@ object V1Json {
             "dueUtc" to row.due?.let(::utc), "offsetMinutes" to row.offsetMinutes, "decision" to row.decision,
             "window" to row.window, "asOf" to utc(row.asOf), "actionSha256" to row.actionSha256,
             "state" to row.state, "attempts" to row.attempts, "retryAt" to row.retryAt?.let(::utc),
-            "failure" to row.failure,
+            "failure" to row.failure, "supersededBy" to row.supersededBy?.external(),
         )
     }
 
