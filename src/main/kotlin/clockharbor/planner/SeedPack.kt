@@ -46,7 +46,7 @@ class SeedPublisher(private val journal: Journal) {
         return journal.write { tx ->
             val before = tx.publication()
             check(before == expectedPublication) { "seed publication conflict: expected $expectedPublication, have $before" }
-            val logical = tx.sample(now)
+            val logical = tx.sampleClamped(now)
             val installed = ArrayList<ZoneBinding>()
             val reused = ArrayList<ZoneBinding>()
             for (zone in pack.zones) {

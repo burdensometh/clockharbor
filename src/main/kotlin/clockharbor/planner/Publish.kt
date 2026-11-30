@@ -8,7 +8,7 @@ import clockharbor.zones.ZoneKey
 
 class Publish(private val journal: Journal) {
     fun submit(draft: RevisionDraft, sampledNow: Long): Revision {
-        return journal.write { tx -> publishBound(tx, draft, tx.sample(sampledNow)) }
+        return journal.write { tx -> publishBound(tx, draft, tx.sampleClamped(sampledNow)) }
     }
 }
 

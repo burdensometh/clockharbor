@@ -37,6 +37,7 @@ class Worker(
     private val home: Path,
     private val claims: Claims,
     private val launch: (List<String>, Path, Path) -> Process = ::launchProcess,
+    private val monotonicNanos: () -> Long = System::nanoTime,
     private val afterProcess: (ProcessObservation) -> Unit = {},
 ) {
     fun once(options: WorkerOptions): WorkerResult? {
@@ -52,7 +53,7 @@ class Worker(
         Files.createDirectories(folder)
         val output = Files.createTempFile(folder, "worker-", ".out")
         val errors = Files.createTempFile(folder, "worker-", ".err")
-        val start = System.nanoTime()
+        val start = monotonicNanos()
         var process: Process? = null
         try {
             val argv = javaCommand(home, work, options.childFault)
@@ -66,7 +67,7 @@ class Worker(
             val waitMillis = (options.leaseMillis / 3).coerceIn(100, 1000)
             val limitNanos = start + options.timeoutMillis * 1_000_000
             while (true) {
-                val remaining = TimeUnit.NANOSECONDS.toMillis(limitNanos - System.nanoTime())
+                val remaining = TimeUnit.NANOSECONDS.toMillis(limitNanos - monotonicNanos())
                 if (remaining <= 0) {
                     return stopUnknown(child, "worker-timeout", start)
                 }
@@ -113,7 +114,7 @@ class Worker(
     }
 
     private fun observation(outcome: WorkOutcome, exit: Int?, start: Long): ProcessObservation {
-        return ProcessObservation(outcome, exit, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start))
+        return ProcessObservation(outcome, exit, TimeUnit.NANOSECONDS.toMillis(monotonicNanos() - start))
     }
 }
 

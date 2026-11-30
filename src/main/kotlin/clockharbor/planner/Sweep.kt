@@ -14,6 +14,7 @@ data class SweepProgress(
 
 class Sweep(
     private val journal: Journal,
+    private val clock: LogicalClock,
     private val projection: Projection,
     private val afterPage: (PlanWindow) -> Unit = {},
 ) {
@@ -26,7 +27,7 @@ class Sweep(
         var latest: PlanWindow? = null
         var pages = 0
         repeat(budget) {
-            val window = journal.write { tx -> tx.openWindow(now) }
+            val window = journal.write { tx -> tx.openWindow(clock, now) }
                 ?: return status(latest, pages, appended)
             val reading = cursor(window)
             val items = ArrayList<Occurrence>(pageSize)

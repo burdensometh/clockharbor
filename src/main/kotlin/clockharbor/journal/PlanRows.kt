@@ -96,8 +96,8 @@ fun PlanTx.recentWindows(limit: Int): List<PlanWindow> {
     return db.query("SELECT * FROM windows ORDER BY id DESC LIMIT ?", limit, read = ::windowRow)
 }
 
-fun PlanTx.openWindow(now: Long): PlanWindow? {
-    val logical = sample(now)
+fun PlanTx.openWindow(clock: LogicalClock, hint: Long): PlanWindow? {
+    val logical = clock.sample(this, hint)
     activeWindow()?.let { return it }
     val begin = coveredUntil()
     val end = CivilTime.endOfCurrentMinute(logical)

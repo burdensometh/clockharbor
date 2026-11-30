@@ -59,6 +59,33 @@ class PlanTx internal constructor(internal val db: Connection) {
         return clockFloor()
     }
 
+    /**
+     * Advance the persistent logical floor from an external hint. Values outside
+     * the scheduling domain (for example a badly misconfigured wall clock) are
+     * ignored so a single bad sample can never strand or rewind the durable
+     * clock; the stored floor is returned unchanged.
+     */
+    fun sampleClamped(raw: Long): Long {
+        return if (raw in CivilTime.firstInstant.toEpochMilli() until CivilTime.endInstant.toEpochMilli()) {
+            sample(raw)
+        } else {
+            clockFloor()
+        }
+    }
+
+    /**
+     * Read the current logical instant without advancing the floor. A hint that
+     * lies behind the stored floor (a wall-clock rollback or a restart on a
+     * slower clock) is masked, so the logical clock observed by callers never
+     * moves backward over already-covered time.
+     */
+    fun logicalNow(hint: Long): Long {
+        val floor = clockFloor()
+        val inDomain = hint != Long.MIN_VALUE &&
+            hint in CivilTime.firstInstant.toEpochMilli() until CivilTime.endInstant.toEpochMilli()
+        return if (inDomain) maxOf(floor, hint) else floor
+    }
+
     fun clockFloor(): Long = metaLong("clock_floor")
     fun coveredUntil(): Long = metaLong("covered_until")
     fun publication(): Long = metaLong("publication")

@@ -10,13 +10,13 @@ import java.util.UUID
 class Claims(
     private val journal: Journal,
     private val effects: Effects,
-    private val now: () -> Long,
+    private val clock: LogicalClock,
 ) {
     fun acquire(worker: String, leaseMillis: Long): ClaimWork? {
         checkedId(worker, "worker ID")
         checkLease(leaseMillis)
         return journal.write { tx ->
-            val logical = tx.sample(now())
+            val logical = clock.sample(tx)
             val gate = tx.drainState()
             if (gate.closed) {
                 return@write null
@@ -76,7 +76,7 @@ class Claims(
     // single lock order and makes expiration exclusive with effect creation.
     fun <T> withAuthorization(key: OccurrenceKey, token: String, action: (ClaimWork) -> T): T? {
         return journal.write { tx ->
-            val logical = tx.sample(now())
+            val logical = clock.sample(tx)
             val claim = tx.currentClaim(key)?.takeIf { it.token == token && it.leaseUntil > logical } ?: return@write null
             val row = checkNotNull(tx.occurrence(key))
             require(row.state == OccurrenceState.CLAIMED) { "active token lacks a claimed occurrence" }
@@ -88,7 +88,7 @@ class Claims(
     fun renew(key: OccurrenceKey, token: String, leaseMillis: Long): FireClaim? {
         checkLease(leaseMillis)
         return journal.write { tx ->
-            val logical = tx.sample(now())
+            val logical = clock.sample(tx)
             val current = tx.currentClaim(key)?.takeIf { it.token == token && it.leaseUntil > logical }
                 ?: return@write null
             tx.renewAttempt(current, logical + leaseMillis)
@@ -97,7 +97,7 @@ class Claims(
 
     fun complete(key: OccurrenceKey, token: String, outcome: WorkOutcome): CompletionResult {
         return journal.write { tx ->
-            val logical = tx.sample(now())
+            val logical = clock.sample(tx)
             val current = tx.currentClaim(key)
             if (current == null || current.token != token || current.leaseUntil <= logical) {
                 val old = tx.claimByToken(token)
@@ -145,7 +145,7 @@ class Claims(
         require(limit in 1..1000) { "invalid recovery limit" }
         after?.let(OccurrenceKey::parse)
         return journal.write { tx ->
-            val logical = tx.sample(now())
+            val logical = clock.sample(tx)
             val candidates = tx.activeClaims(after, limit + 1)
             val considered = candidates.take(limit)
             val receipts = buildList {

@@ -155,7 +155,11 @@ internal class CommandLine(private val emit: (JsonObject) -> Unit = ::emitRecord
         val continuous = options.flag("continuous")
         require(!continuous || options.value("tasks") == null) { "--continuous and --tasks cannot be combined" }
         val polling = options.long("poll-ms", 250, 25L..2000L)
-        val loop = WorkerLoop(worker, hint = { state.journal.read { it.dispatchHint() } })
+        val loop = WorkerLoop(
+            worker,
+            hint = { state.journal.read { it.dispatchHint() } },
+            monotonicNanos = state.clock::monotonicNanos,
+        )
         val stopped = java.util.concurrent.CountDownLatch(1)
         val shutdown = Thread({
             loop.stop()
