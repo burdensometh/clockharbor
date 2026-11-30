@@ -12,6 +12,8 @@ class OperationalView(private val journal: Journal) {
             val lag = tx.planningLag()
             val dispatch = tx.dispatchSummary(schedule)
             val gate = tx.drainState()
+            val planGate = schedule?.let { tx.planDrainState(it) }
+            val planBlocked = if (planGate?.closed == true && !gate.closed) dispatch.readyNow else 0
             record(
                 "schedule" to schedule,
                 "asOf" to V1Json.utc(tx.clockFloor()),
@@ -25,6 +27,7 @@ class OperationalView(private val journal: Journal) {
                 "dispatch" to record(
                     "ready" to dispatch.readyNow,
                     "readyButDrainClosed" to if (gate.closed) dispatch.readyNow else 0,
+                    "readyButPlanDrainClosed" to planBlocked,
                     "waitingForRetry" to dispatch.waitingOnRetry,
                     "scheduledLater" to dispatch.scheduledLater,
                     "firstReadyKey" to dispatch.firstReady?.external(),
@@ -35,6 +38,7 @@ class OperationalView(private val journal: Journal) {
                     "oldestLeaseUntil" to dispatch.oldestActiveLeaseUntil?.let(V1Json::utc),
                 ),
                 "drain" to drainState(gate),
+                "planDrain" to planGate?.takeIf { it.closed }?.let(::planDrainState),
             )
         }
     }

@@ -91,6 +91,21 @@ internal object EventAudit {
                 check(event.schedule == null && event.key == null)
                 check(current in 2..tx.drainState().epoch && row.integer("previousEpoch") == current - 1)
             }
+            JournalEventKind.PLAN_DRAIN_CLOSED -> {
+                row.fields(setOf("requestId", "epoch"))
+                val schedule = checkNotNull(event.schedule) { "plan drain event needs its schedule" }
+                check(event.key == null)
+                val request = checkedId(row.string("requestId"), "plan drain request ID")
+                check(row.integer("epoch") == tx.planDrainedRequest(schedule, request))
+            }
+            JournalEventKind.PLAN_DRAIN_RESUMED -> {
+                row.fields(setOf("previousEpoch", "epoch"))
+                val schedule = checkNotNull(event.schedule) { "plan drain event needs its schedule" }
+                check(event.key == null)
+                val current = row.integer("epoch")
+                val state = tx.planDrainState(schedule)
+                check(current in 2..state.epoch && row.integer("previousEpoch") == current - 1)
+            }
         }
     }
 

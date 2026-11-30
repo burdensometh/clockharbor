@@ -61,6 +61,7 @@ This example matches the start clock in the demo profile. For wall clock runs, c
 - The planner freezes its UTC interval, publication cutoff and effective as-of time when it opens a sweep. Each page atomically commits occurrence rows and its full ordered cursor. Only a completed window advances coverage. The `MAX_AGE` policy records a skip for a due instant strictly older than the as-of time minus the configured age. Zone coverage failure leaves the last complete frontier in place. Install a new revision with broader coverage before the current artifact's coverage ends.
 - Claims are assigned in earliest due order with deterministic ties among currently eligible rows. A lease expires at its deadline. The current token fences renewals, worker authorization and ordinary completion. A known no-effect result follows the bound retry policy. A missing or uncertain reply can be reconciled with the independent effect ledger. The token and effect are checked with a consistent lock order. The same occurrence and action produce at most one committed effect, even if an earlier worker exited around the commit.
 - A persistent drain closes admission for new work, retries and takeovers. It allows existing valid claims to complete or renew and accepts trusted effect evidence. Repeating a drain request ID reports the original epoch without closing a subsequently reopened gate. Explicit resume compares the current epoch and opens the next one. Timeout reports remaining in-flight keys and keeps the gate closed. The planner can still materialize new rows while drain is closed.
+- A per-plan drain isolates one schedule without touching the others. `POST /v1/plans/drain` with `schedule`, `requestId`, `waitMillis` and optional `maxKeys` closes admission for that plan's new claims, retries and lease takeovers, while every other plan still starts work. Claims that were active before the barrier remain renewable, completable and recoverable through effect reconciliation; an expired lease under a closed plan is settled by reconciliation rather than retaken. Each plan keeps its own monotonic epoch and request-ID history, so the closed state survives a process restart and a repeated request ID reports the original epoch. `POST /v1/plans/resume` compares that plan's epoch before reopening it. Reopening a plan never bypasses the global drain, which always remains the outer barrier.
 
 The logical clock persisted by each state directory never moves backward. Real execution writes wall-clock time in the effects ledger. Virtual time is only for scheduling and tests.
 
@@ -68,17 +69,18 @@ The logical clock persisted by each state directory never moves backward. Real e
 
 | Request | Result |
 | --- | --- |
-| `GET /v1/status` | Clock, covered frontier, publication, open window, counts and drain epoch |
+| `GET /v1/status` | Clock, covered frontier, publication, open window, counts, drain epoch and per-plan drains |
 | `GET /v1/schedules`, `GET /v1/zones` | Known revisions and bound artifacts |
 | `GET /v1/preview?schedule=ID&from=UTC&until=UTC` | Projected future occurrences without creating work |
 | `GET /v1/trace?schedule=ID&nominal=LOCAL` | Candidate decisions by bound publication, including fold and revision exclusion |
 | `GET /v1/occurrences`, `GET /v1/occurrence?key=KEY` | Due, skipped and terminal rows, with attempt history for a single key |
 | `GET /v1/receipts` | Durable receipt-observation order with a pinned high-water mark |
 | `GET /v1/timeline?from=UTC&until=UTC` | Actual fire order, with a half-open time range and deterministic ties |
-| `GET /v1/events` | Durable, filtered journal of publication, window, claim, receipt and drain transitions |
+| `GET /v1/events` | Durable, filtered journal of publication, window, claim, receipt, drain and per-plan drain transitions |
 | `GET /v1/dispatch`, `GET /v1/window?id=N` | Coverage lag, eligible work, retry and lease delays, or counts by window |
 | `POST /v1/advance`, `POST /v1/tick`, `POST /v1/reconcile` | Explicit clock sampling, planner steps and evidence recovery |
 | `POST /v1/drain`, `POST /v1/resume` | Claim barrier and expected-epoch resume |
+| `POST /v1/plans/drain`, `POST /v1/plans/resume` | Per-plan claim barrier and expected-epoch resume |
 
 Receipt and event pages return `next` and `through`. Forward those values unchanged to continue reading the same snapshot. For the timeline use `next.firedAtUtc` as `afterAt`, `next.sequence` as `afterSeq` and preserve `through`, the range and the schedule filter. Preview pages use `afterAnchor`, `afterKey` and the returned `publication`.
 

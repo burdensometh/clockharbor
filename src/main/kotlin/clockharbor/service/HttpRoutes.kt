@@ -66,6 +66,8 @@ internal class HttpRoutes(private val state: RuntimeState, private val pageSize:
             "POST /v1/reconcile" -> reconcile(input)
             "POST /v1/drain" -> drain(input)
             "POST /v1/resume" -> resume(input)
+            "POST /v1/plans/drain" -> planDrain(input)
+            "POST /v1/plans/resume" -> planResume(input)
             else -> throw HttpProblem(404, "unknown ClockHarbor endpoint")
         }
     }
@@ -127,5 +129,17 @@ internal class HttpRoutes(private val state: RuntimeState, private val pageSize:
     private fun resume(input: RequestInput): JsonObject {
         val obj = input.query().mutation().body().fields(setOf("expectedEpoch"))
         return drainState(state.drain.resume(obj.integer("expectedEpoch")))
+    }
+
+    private fun planDrain(input: RequestInput): JsonObject {
+        val obj = input.query().mutation().body().fields(setOf("schedule", "requestId", "waitMillis"), setOf("maxKeys"))
+        val schedule = checkedId(obj.string("schedule"), "schedule")
+        val keys = if (obj.has("maxKeys")) obj.int("maxKeys") else 100
+        return planDrainReport(state.planDrain.close(schedule, obj.string("requestId"), obj.integer("waitMillis"), keys))
+    }
+
+    private fun planResume(input: RequestInput): JsonObject {
+        val obj = input.query().mutation().body().fields(setOf("schedule", "expectedEpoch"))
+        return planDrainState(state.planDrain.resume(checkedId(obj.string("schedule"), "schedule"), obj.integer("expectedEpoch")))
     }
 }

@@ -82,3 +82,13 @@ data class DrainReport(
     val keys: List<OccurrenceKey>,
     val timedOut: Boolean,
 )
+
+data class PlanDrainState(val schedule: String, val epoch: Long, val closed: Boolean)
+
+data class PlanDrainReport(
+    val state: PlanDrainState,
+    val requestEpoch: Long,
+    val pending: Long,
+    val keys: List<OccurrenceKey>,
+    val timedOut: Boolean,
+)

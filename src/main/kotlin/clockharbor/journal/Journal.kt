@@ -53,6 +53,8 @@ class Journal(val home: Path) : SnapshotRepository {
 }
 
 class PlanTx internal constructor(internal val db: Connection) {
+    internal var closedPlanCountCache: Long? = null
+
     fun sample(raw: Long): Long {
         requireRuntimeClock(raw)
         db.update("UPDATE meta SET clock_floor=max(clock_floor,?) WHERE singleton=1", raw)

@@ -57,6 +57,31 @@ class V1CodecTest {
     }
 
     @Test
+    fun planDrainRowsRoundTripThroughChronicleAndKeepGateClosed() {
+        val state = dueWork(directory.resolve("plan-live"), listOf("drained", "open"))
+        state.planDrain.close("drained", "plan-barrier", 0, 10)
+        state.planDrain.resume("drained", 1)
+        state.planDrain.close("drained", "second-barrier", 0, 10)
+        val codec = V1Codec()
+        val source = directory.resolve("plan-v1.jsonl")
+        val output = codec.export(state.journal, state.effects, source)
+        val restoredPath = directory.resolve("plan-restored")
+        assertEquals(output, codec.restore(source, restoredPath))
+        val reopened = RuntimeState.open(restoredPath)
+        val gate = reopened.journal.read { it.planDrainState("drained") }
+        assertEquals(3L, gate.epoch)
+        assertTrue(gate.closed)
+        // The drained plan stays blocked; the other plan still dispatches.
+        val onlyOpen = reopened.claims.acquire("worker", 2000)
+        assertNotNull(onlyOpen)
+        assertEquals("open", onlyOpen!!.claim.key.scheduleId)
+        assertNull(reopened.claims.acquire("worker", 2000))
+        assertEquals("drained", reopened.planDrain.resume("drained", 3).schedule)
+        assertNotNull(reopened.claims.acquire("worker", 2000))
+        reopened.journal.audit(reopened.effects)
+    }
+
+    @Test
     fun strictV1RejectsDuplicateKeysAndNonObjects() {
         assertThrows(IllegalArgumentException::class.java) { V1Json.objectText("""{"a":1,"a":2}""") }
         assertThrows(IllegalArgumentException::class.java) { V1Json.objectText("[1]") }

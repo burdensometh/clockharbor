@@ -2,6 +2,7 @@ package clockharbor.service
 
 import clockharbor.claims.Claims
 import clockharbor.claims.Drain
+import clockharbor.claims.PlanDrain
 import clockharbor.executor.ExecuteAction
 import clockharbor.executor.Worker
 import clockharbor.journal.Effects
@@ -33,6 +34,7 @@ class RuntimeState private constructor(
     val sweep = Sweep(journal, projection, plannerAfterPage)
     val claims = Claims(journal, effects, ::now)
     val drain = Drain(journal, claims, ::now, drainAfterBarrier)
+    val planDrain = PlanDrain(journal, claims, ::now)
     val observations = Observations(journal)
     val operations = OperationalView(journal)
 

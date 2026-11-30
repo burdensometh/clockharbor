@@ -15,6 +15,8 @@ enum class JournalEventKind {
     EFFECT_RECORDED,
     DRAIN_CLOSED,
     DRAIN_RESUMED,
+    PLAN_DRAIN_CLOSED,
+    PLAN_DRAIN_RESUMED,
 }
 
 data class JournalEvent(

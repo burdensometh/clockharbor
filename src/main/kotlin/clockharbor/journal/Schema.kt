@@ -121,6 +121,22 @@ internal val journalSchema = listOf(
     ) STRICT
     """,
     """
+    CREATE TABLE plan_drains (
+        schedule TEXT PRIMARY KEY,
+        epoch INTEGER NOT NULL CHECK(epoch>=0),
+        closed INTEGER NOT NULL CHECK(closed IN (0,1))
+    ) STRICT
+    """,
+    """
+    CREATE TABLE plan_drain_requests (
+        schedule TEXT NOT NULL,
+        request_id TEXT NOT NULL,
+        epoch INTEGER NOT NULL,
+        requested_at INTEGER NOT NULL,
+        PRIMARY KEY(schedule,request_id)
+    ) STRICT
+    """,
+    """
     CREATE TABLE clock_mode (
         singleton INTEGER PRIMARY KEY CHECK(singleton=1),
         manual INTEGER NOT NULL CHECK(manual IN(0,1))

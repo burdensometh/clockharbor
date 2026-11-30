@@ -63,6 +63,12 @@ internal val dumpTables = listOf(
         "observed",
     ),
     DumpTable("drain_requests", columns("request_id:s epoch:i requested_at:i"), "request_id"),
+    DumpTable("plan_drains", columns("schedule:s epoch:i closed:i"), "schedule"),
+    DumpTable(
+        "plan_drain_requests",
+        columns("schedule:s request_id:s epoch:i requested_at:i"),
+        "schedule,request_id",
+    ),
     DumpTable("events", columns("sequence:i logical_at:i kind:s schedule:s? occurrence_key:s? details:s"), "sequence"),
     DumpTable(
         "effects",

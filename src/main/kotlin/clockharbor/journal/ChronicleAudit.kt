@@ -30,6 +30,7 @@ internal object ChronicleAudit {
         verifyOccurrences(main, revisions, windows, resolvers)
         PlanClosure(zones).verify(tx, windows.values)
         verifyAttemptState(main, floor, tx.drainState().epoch)
+        verifyPlanDrainState(main, floor)
         verifyEffects(main, ledger, revisions)
         EventAudit.verify(main, floor)
     }
@@ -169,6 +170,41 @@ internal object ChronicleAudit {
         }
         check(requests.all { (epoch, at) -> epoch in 1..drainEpoch && at <= floor }) { "invalid drain request history" }
     }
+
+    private fun verifyPlanDrainState(main: Connection, floor: Long) {
+        val tx = PlanTx(main)
+        val schedules = tx.revisions().map { it.scheduleId }.toSet()
+        val states = main.query("SELECT * FROM plan_drains", read = ::planDrainRow)
+        check(states.all { it.schedule in schedules }) { "plan drain belongs to an unknown schedule" }
+        check(states.map { it.schedule }.toSet().size == states.size) { "duplicate plan drain row" }
+        for (state in states) {
+            check(state.epoch >= 1) { "plan drain row must record at least one barrier epoch" }
+            val requests = main.query(
+                "SELECT * FROM plan_drain_requests WHERE schedule=? ORDER BY requested_at,request_id",
+                state.schedule,
+            ) {
+                checkedId(getString("request_id"), "plan drain request ID")
+                PlanDrainRequest(getString("request_id"), getLong("epoch"), getLong("requested_at"))
+            }
+            check(requests.isNotEmpty()) { "plan drain lacks its opening request" }
+            check(requests.all { it.epoch in 1..state.epoch && it.requestedAt <= floor }) {
+                "invalid plan drain request history for ${state.schedule}"
+            }
+            check(requests.map { it.requestId }.toSet().size == requests.size) {
+                "duplicate plan drain request for ${state.schedule}"
+            }
+        }
+        val orphan = main.one(
+            """
+            SELECT pr.schedule FROM plan_drain_requests pr
+            LEFT JOIN plan_drains pd ON pd.schedule=pr.schedule
+            WHERE pd.schedule IS NULL LIMIT 1
+            """,
+        ) { getString(1) }
+        check(orphan == null) { "plan drain request without a barrier row for $orphan" }
+    }
+
+    private data class PlanDrainRequest(val requestId: String, val epoch: Long, val requestedAt: Long)
 
     private fun verifyEffects(
         main: Connection,

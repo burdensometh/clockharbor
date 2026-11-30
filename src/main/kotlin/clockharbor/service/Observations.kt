@@ -4,6 +4,8 @@ import clockharbor.claims.DrainReport
 import clockharbor.claims.DrainState
 import clockharbor.claims.FireClaim
 import clockharbor.claims.FireReceipt
+import clockharbor.claims.PlanDrainReport
+import clockharbor.claims.PlanDrainState
 import clockharbor.claims.RecoveryPage
 import clockharbor.claims.WorkOutcome
 import clockharbor.executor.WorkerResult
@@ -33,6 +35,7 @@ class Observations(private val journal: Journal) {
                 "receiptsThrough" to tx.lastReceiptSequence(),
                 "eventsThrough" to tx.eventHead(),
                 "drain" to drainState(tx.drainState()),
+                "planDrains" to records(tx.planDrainStates().map(::planDrainState)),
             )
         }
     }
@@ -147,8 +150,18 @@ internal fun claim(claim: FireClaim): JsonObject = record(
 
 internal fun drainState(state: DrainState): JsonObject = record("epoch" to state.epoch, "closed" to state.closed)
 
+internal fun planDrainState(state: PlanDrainState): JsonObject =
+    record("schedule" to state.schedule, "epoch" to state.epoch, "closed" to state.closed)
+
 internal fun drainReport(result: DrainReport): JsonObject = record(
     "state" to drainState(result.state), "requestedEpoch" to result.requestEpoch,
+    "pending" to result.pending,
+    "keys" to records(result.keys.map { com.google.gson.JsonPrimitive(it.external()) }),
+    "timedOut" to result.timedOut,
+)
+
+internal fun planDrainReport(result: PlanDrainReport): JsonObject = record(
+    "state" to planDrainState(result.state), "requestedEpoch" to result.requestEpoch,
     "pending" to result.pending,
     "keys" to records(result.keys.map { com.google.gson.JsonPrimitive(it.external()) }),
     "timedOut" to result.timedOut,
