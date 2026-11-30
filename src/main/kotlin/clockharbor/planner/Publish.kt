@@ -13,6 +13,10 @@ class Publish(private val journal: Journal) {
 }
 
 internal fun publishBound(tx: PlanTx, draft: RevisionDraft, logical: Long): Revision {
+    // Reject an unsupported controlled-action contract before touching any
+    // durable state, so a rejected revision cannot activate or advance the
+    // publication counter.
+    draft.action.requireSupportedContract()
     val artifact = requireNotNull(tx.loadZone(ZoneKey(draft.zoneId, draft.zoneVersion))) {
         "missing zone ${draft.zoneId}/${draft.zoneVersion}"
     }

@@ -46,6 +46,10 @@ class SeedPublisher(private val journal: Journal) {
         return journal.write { tx ->
             val before = tx.publication()
             check(before == expectedPublication) { "seed publication conflict: expected $expectedPublication, have $before" }
+            // Validate every action contract in the batch before any zone or
+            // revision is committed. One unsupported version rejects the whole
+            // batch, so no legal neighbour activates and no zone is installed.
+            pack.drafts.forEach { it.action.requireSupportedContract() }
             val logical = tx.sample(now)
             val installed = ArrayList<ZoneBinding>()
             val reused = ArrayList<ZoneBinding>()

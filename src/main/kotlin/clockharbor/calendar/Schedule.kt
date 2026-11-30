@@ -29,12 +29,51 @@ data class RetryPolicy(val maxAttempts: Int, val delayMillis: Long) {
     }
 }
 
-data class ActionSpec(val id: String, val subject: String, val text: String) {
+/**
+ * Explicit parameter contract for the controlled record action.
+ *
+ * Version 1 is the frozen legacy contract: its parameters are exactly the
+ * `id`, `subject` and `text` fields and its digest never mentions a contract
+ * version. Every v1 archive ever produced therefore keeps its original
+ * digest, occurrence binding, effect identity and receipt identity.
+ *
+ * Later versions carry their version in the canonical parameter encoding, so
+ * two actions with identical `id`/`subject`/`text` under different contracts
+ * are distinct bindings and can never share an effect or receipt.
+ */
+object ActionContract {
+    const val LEGACY: Int = 1
+    const val CURRENT: Int = 2
+    val supported: Set<Int> = setOf(LEGACY, CURRENT)
+
+    fun isSupported(version: Int): Boolean = version in supported
+
+    fun requireSupported(version: Int): Int {
+        require(isSupported(version)) { "unsupported record action contract version: $version" }
+        return version
+    }
+}
+
+data class ActionSpec(
+    val id: String,
+    val subject: String,
+    val text: String,
+    val contractVersion: Int = ActionContract.LEGACY,
+) {
+    /** Short alias for [contractVersion]. */
+    val version: Int get() = contractVersion
+
     init {
         require(id == "record") { "unknown controlled action: $id" }
+        require(contractVersion >= 1) { "record action contract version must be positive" }
         checkedId(subject, "action subject")
         require(text.length <= 1024 && '\u0000' !in text) { "action text exceeds its bound" }
         require(Charsets.UTF_8.newEncoder().canEncode(text)) { "action text is invalid Unicode" }
+    }
+
+    fun requireSupportedContract(): ActionSpec {
+        ActionContract.requireSupported(contractVersion)
+        return this
     }
 }
 

@@ -1,5 +1,6 @@
 package clockharbor.journal
 
+import clockharbor.calendar.ActionContract
 import clockharbor.calendar.ActionSpec
 import clockharbor.calendar.CivilTime
 import clockharbor.calendar.Cron
@@ -100,14 +101,39 @@ object V1Json {
     }
 
     fun action(value: ActionSpec): JsonObject {
-        return record("id" to value.id, "subject" to value.subject, "text" to value.text)
+        // Version 1 is the frozen legacy encoding. It intentionally omits the
+        // contract version so its canonical bytes - and therefore the digest,
+        // occurrence binding, effect identity and receipt identity - are
+        // byte-for-byte identical to every previously written v1 archive.
+        if (value.contractVersion == ActionContract.LEGACY) {
+            return record("id" to value.id, "subject" to value.subject, "text" to value.text)
+        }
+        return record(
+            "contractVersion" to value.contractVersion,
+            "id" to value.id, "subject" to value.subject, "text" to value.text,
+        )
     }
 
     fun actionDigest(value: ActionSpec): String = Digest.text(action(value).toString())
 
     fun readAction(obj: JsonObject): ActionSpec {
-        obj.fields(setOf("id", "subject", "text"))
-        return ActionSpec(obj.string("id"), obj.string("subject"), obj.string("text"))
+        obj.fields(setOf("id", "subject", "text"), setOf("contractVersion"))
+        // An absent version means the frozen legacy contract. An explicit
+        // version must be supported; unsupported versions never load, so they
+        // can never activate.
+        val version = actionContractVersion(obj)
+        return ActionSpec(obj.string("id"), obj.string("subject"), obj.string("text"), version)
+    }
+
+    /**
+     * Reads just the contract version of an action object without decoding its
+     * parameters. An absent field means the frozen v1 contract. The version is
+     * validated as supported so callers can reject an unsupported action before
+     * any of its parameters are interpreted.
+     */
+    fun actionContractVersion(obj: JsonObject): Int {
+        val version = if (obj.has("contractVersion")) obj.int("contractVersion") else ActionContract.LEGACY
+        return ActionContract.requireSupported(version)
     }
 
     fun occurrence(row: Occurrence): JsonObject {

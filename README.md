@@ -62,6 +62,14 @@ This example matches the start clock in the demo profile. For wall clock runs, c
 - Claims are assigned in earliest due order with deterministic ties among currently eligible rows. A lease expires at its deadline. The current token fences renewals, worker authorization and ordinary completion. A known no-effect result follows the bound retry policy. A missing or uncertain reply can be reconciled with the independent effect ledger. The token and effect are checked with a consistent lock order. The same occurrence and action produce at most one committed effect, even if an earlier worker exited around the commit.
 - A persistent drain closes admission for new work, retries and takeovers. It allows existing valid claims to complete or renew and accepts trusted effect evidence. Repeating a drain request ID reports the original epoch without closing a subsequently reopened gate. Explicit resume compares the current epoch and opens the next one. Timeout reports remaining in-flight keys and keeps the gate closed. The planner can still materialize new rows while drain is closed.
 
+### Controlled action contract versions
+
+The bound `record` action carries an explicit parameter contract version. Version 1 is the frozen legacy contract: its action object has exactly `id`, `subject` and `text`, and the action digest is the SHA-256 of those three fields with no version mentioned. Every v1 archive ever written therefore replays with its original digest, occurrence binding, pending effect and receipt identity; none of those are re-derived under a newer contract.
+
+A revision that binds version 2 (or any later supported contract) publishes an action object that also includes `contractVersion`. The version is part of the canonical encoding, so two actions with identical `id`, `subject` and `text` under different contracts have different digests and can never be mistaken for the same binding, share a pending effect, or share a receipt. Each revision is executed under the contract version it was published with. An action object that omits `contractVersion` reads back as the legacy v1 contract, which keeps older archives readable on their own.
+
+Publication is all-or-nothing with respect to contract versions. A single unsupported `contractVersion` anywhere in a batch rejects the whole batch before any entry commits, so no other legal revision in that batch activates and no zone is installed. An unsupported version is never accepted at publish time and never loads from a stored revision.
+
 The logical clock persisted by each state directory never moves backward. Real execution writes wall-clock time in the effects ledger. Virtual time is only for scheduling and tests.
 
 ## Observation endpoints
