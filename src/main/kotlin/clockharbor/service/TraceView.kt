@@ -31,5 +31,6 @@ private fun nominalDecision(decision: NominalDecision): JsonObject {
         "key" to decision.occurrence?.external(), "notice" to decision.notice, "fold" to resolution?.ordinal,
         "anchorUtc" to resolution?.anchor?.let(V1Json::utc), "dueUtc" to resolution?.due?.let(V1Json::utc),
         "offsetMinutes" to resolution?.offsetMinutes, "resolution" to resolution?.policy,
+        "sources" to records(decision.sources.map { com.google.gson.JsonPrimitive(it.name) }),
     )
 }

@@ -25,12 +25,14 @@ internal fun publish(
     attempts: Int = 3,
     zone: ZoneSnapshot = west(),
     expected: Int = 0,
+    explicit: List<String> = emptyList(),
 ) {
     runtime.publish.submit(
         RevisionDraft(
             name, expected, effective, Cron.compile(expression), zone.zoneId, zone.version, zone.sha256, gap, fold,
             age?.let { Lateness(LatenessMode.MAX_AGE, it) } ?: Lateness(LatenessMode.ALL),
             ActionSpec("record", name, "clock fixture"), RetryPolicy(attempts, 1000),
+            explicit.map(CivilTime::label),
         ),
         runtime.now(),
     )

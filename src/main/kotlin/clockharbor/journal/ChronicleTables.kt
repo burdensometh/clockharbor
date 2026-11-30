@@ -2,7 +2,7 @@ package clockharbor.journal
 
 internal enum class ColumnType { TEXT, INTEGER }
 
-internal data class DumpColumn(val name: String, val type: ColumnType, val optional: Boolean = false)
+internal data class DumpColumn(val name: String, val type: ColumnType, val optional: Boolean = false, val absent: Boolean = false)
 
 internal data class DumpTable(
     val name: String,
@@ -23,7 +23,8 @@ private fun columns(description: String): List<DumpColumn> = description.split('
         'i' -> ColumnType.INTEGER
         else -> error("invalid expected column kind")
     }
-    DumpColumn(name, value, type.endsWith("?"))
+    // `?` marks a nullable column; `!` marks a column a reader may fill from a backward-compatible default.
+    DumpColumn(name, value, type.contains('?'), type.contains('!'))
 }
 
 internal val dumpTables = listOf(
@@ -48,7 +49,7 @@ internal val dumpTables = listOf(
         "occurrences",
         columns(
             "occurrence_key:s schedule:s revision:i nominal:s fold:i anchor:i due:i? offset_minutes:i? " +
-                "decision:s window_id:i as_of:i action_digest:s state:s attempts:i retry_at:i? failure:s?",
+                "decision:s window_id:i as_of:i action_digest:s state:s attempts:i retry_at:i? failure:s? sources:s?!",
         ),
         "anchor,schedule,revision,nominal,fold",
     ),

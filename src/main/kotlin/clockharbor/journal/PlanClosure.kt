@@ -54,7 +54,8 @@ internal class PlanClosure(zones: Map<ZoneKey, ZoneSnapshot>) {
 
     private fun equalProjection(a: Occurrence, b: Occurrence): Boolean {
         return a.key == b.key && a.anchor == b.anchor && a.due == b.due && a.offsetMinutes == b.offsetMinutes &&
-            a.decision == b.decision && a.window == b.window && a.asOf == b.asOf && a.actionSha256 == b.actionSha256
+            a.decision == b.decision && a.window == b.window && a.asOf == b.asOf && a.actionSha256 == b.actionSha256 &&
+            a.sources == b.sources
     }
 
     private class ArchivedZones(private val zones: Map<ZoneKey, ZoneSnapshot>) : SnapshotRepository {

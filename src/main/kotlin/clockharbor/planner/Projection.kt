@@ -56,11 +56,12 @@ class Projection(private val catalog: SnapshotCatalog) {
         val draft = revision.draft
         val heap = PriorityQueue<Occurrence>(compareBy { it.order })
 
-        for (nominal in draft.cron.between(localStart, localUntil)) {
+        for (nominal in draft.labels(localStart, localUntil)) {
             val earliest = CivilTime.millis(nominal) - resolver.maximumOffsetMillis
             while (heap.isNotEmpty() && heap.peek().anchor < earliest) {
                 yield(heap.remove())
             }
+            val sources = draft.sources(nominal)
             for (resolution in resolver.resolve(nominal, draft.gapPolicy, draft.foldPolicy)) {
                 if (resolution.anchor !in begin until slice.until) {
                     continue
@@ -78,7 +79,7 @@ class Projection(private val catalog: SnapshotCatalog) {
                 heap.add(
                     Occurrence(
                         key, resolution.anchor, due, resolution.offsetMinutes, resolution.policy,
-                        windowId, asOf, revision.actionSha256, state,
+                        windowId, asOf, revision.actionSha256, state, sources = sources,
                     ),
                 )
             }

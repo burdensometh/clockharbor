@@ -27,6 +27,7 @@ data class NominalDecision(
     val occurrence: OccurrenceKey?,
     val resolution: Resolution?,
     val notice: ProjectionNotice,
+    val sources: Set<clockharbor.calendar.OccurrenceSource> = emptySet(),
 )
 
 data class RevisionTrace(
@@ -70,7 +71,8 @@ class Trace(private val journal: Journal, private val catalog: SnapshotCatalog) 
         resolvers: MutableMap<ZoneBinding, ZoneResolver>,
     ): List<NominalDecision> {
         val draft = revision.draft
-        if (!draft.cron.matches(label)) {
+        val sources = draft.sources(label)
+        if (sources.isEmpty()) {
             return listOf(NominalDecision(null, null, ProjectionNotice.CRON_EXCLUDED))
         }
         val key = ZoneKey(draft.zoneId, draft.zoneVersion)
@@ -78,7 +80,7 @@ class Trace(private val journal: Journal, private val catalog: SnapshotCatalog) 
         val resolver = resolvers.getOrPut(binding) { ZoneResolver(catalog.load(binding)) }
         val candidates = resolver.resolve(label, draft.gapPolicy, FoldPolicy.BOTH)
         if (candidates.isEmpty()) {
-            return listOf(NominalDecision(null, null, ProjectionNotice.OUTSIDE_ZONE))
+            return listOf(NominalDecision(null, null, ProjectionNotice.OUTSIDE_ZONE, sources))
         }
         return candidates.map { candidate ->
             val occurrence = OccurrenceKey(revision.scheduleId, revision.number, CivilTime.format(label), candidate.ordinal)
@@ -88,7 +90,7 @@ class Trace(private val journal: Journal, private val catalog: SnapshotCatalog) 
                 candidate.due == null -> ProjectionNotice.GAP_OMITTED
                 else -> ProjectionNotice.WOULD_FIRE
             }
-            NominalDecision(occurrence, candidate, notice)
+            NominalDecision(occurrence, candidate, notice, sources)
         }
     }
 

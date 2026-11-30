@@ -7,6 +7,7 @@ import clockharbor.calendar.FoldPolicy
 import clockharbor.calendar.GapPolicy
 import clockharbor.calendar.Lateness
 import clockharbor.calendar.LatenessMode
+import clockharbor.calendar.MAX_EXPLICIT_MINUTES
 import clockharbor.calendar.RetryPolicy
 import clockharbor.calendar.Revision
 import clockharbor.calendar.RevisionDraft
@@ -18,6 +19,7 @@ import clockharbor.zones.Transition
 import clockharbor.zones.ZoneSnapshot
 import com.google.gson.JsonObject
 import java.time.Instant
+import java.time.LocalDateTime
 
 object V1Json {
     fun objectText(text: String): JsonObject = RecordJson.parse(text).objectValue()
@@ -67,6 +69,7 @@ object V1Json {
                 "scheduleId", "expectedRevision", "effectiveAt", "cron", "zoneId", "zoneVersion",
                 "zoneSha256", "gapPolicy", "foldPolicy", "lateness", "action", "retry",
             ),
+            setOf("explicitMinutes"),
         )
         val late = obj.obj("lateness").fields(setOf("mode", "maxAgeMillis"))
         val retry = obj.obj("retry").fields(setOf("maxAttempts", "delayMillis"))
@@ -75,8 +78,14 @@ object V1Json {
             Cron.compile(obj.string("cron")), obj.string("zoneId"), obj.string("zoneVersion"), obj.string("zoneSha256"),
             obj.choice<GapPolicy>("gapPolicy"), obj.choice<FoldPolicy>("foldPolicy"),
             Lateness(late.choice<LatenessMode>("mode"), late.integer("maxAgeMillis")), readAction(obj.obj("action")),
-            RetryPolicy(retry.int("maxAttempts"), retry.integer("delayMillis")),
+            RetryPolicy(retry.int("maxAttempts"), retry.integer("delayMillis")), readExplicit(obj),
         )
+    }
+
+    private fun readExplicit(obj: JsonObject): List<LocalDateTime> {
+        val array = if (obj.has("explicitMinutes")) obj.array("explicitMinutes") else return emptyList()
+        require(array.size() <= MAX_EXPLICIT_MINUTES) { "revision exceeds $MAX_EXPLICIT_MINUTES explicit minutes" }
+        return array.map { CivilTime.label(it.asString) }
     }
 
     fun draft(draft: RevisionDraft): JsonObject {
@@ -88,6 +97,7 @@ object V1Json {
             "lateness" to record("mode" to draft.lateness.mode, "maxAgeMillis" to draft.lateness.maxAgeMillis),
             "action" to action(draft.action),
             "retry" to record("maxAttempts" to draft.retry.maxAttempts, "delayMillis" to draft.retry.delayMillis),
+            "explicitMinutes" to records(draft.explicitMinutes.map { com.google.gson.JsonPrimitive(CivilTime.format(it)) }),
         )
     }
 
@@ -117,7 +127,7 @@ object V1Json {
             "dueUtc" to row.due?.let(::utc), "offsetMinutes" to row.offsetMinutes, "decision" to row.decision,
             "window" to row.window, "asOf" to utc(row.asOf), "actionSha256" to row.actionSha256,
             "state" to row.state, "attempts" to row.attempts, "retryAt" to row.retryAt?.let(::utc),
-            "failure" to row.failure,
+            "failure" to row.failure, "sources" to records(row.sources.map { com.google.gson.JsonPrimitive(it.name) }),
         )
     }
 

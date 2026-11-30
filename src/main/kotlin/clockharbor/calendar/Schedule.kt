@@ -1,8 +1,15 @@
 package clockharbor.calendar
 
+import java.time.LocalDateTime
+
 enum class GapPolicy { SKIP, SHIFT_BY_GAP }
 enum class FoldPolicy { EARLY, LATE, BOTH }
 enum class LatenessMode { ALL, MAX_AGE }
+
+/** Why a nominal label belongs to a revision. A label may carry both at once. */
+enum class OccurrenceSource { CRON, EXPLICIT }
+
+const val MAX_EXPLICIT_MINUTES = 64
 
 data class Lateness(val mode: LatenessMode, val maxAgeMillis: Long = 0) {
     init {
@@ -51,6 +58,7 @@ data class RevisionDraft(
     val lateness: Lateness,
     val action: ActionSpec,
     val retry: RetryPolicy,
+    val explicitMinutes: List<LocalDateTime> = emptyList(),
 ) {
     init {
         checkedId(scheduleId, "schedule ID")
@@ -64,6 +72,47 @@ data class RevisionDraft(
         }
         checkedId(zoneVersion, "zone version")
         require(isDigest(zoneSha256)) { "zone digest must be lowercase SHA-256" }
+        require(explicitMinutes.size <= MAX_EXPLICIT_MINUTES) { "revision exceeds $MAX_EXPLICIT_MINUTES explicit minutes" }
+        require(explicitMinutes.all { CivilTime.isMinute(CivilTime.millis(it)) }) {
+            "explicit minutes must align to a minute"
+        }
+        require(explicitMinutes.toSet().size == explicitMinutes.size) { "revision repeats an explicit minute" }
+    }
+
+    /** Why [label] belongs to this revision: cron, an explicit minute, or both (empty if neither). */
+    fun sources(label: LocalDateTime): Set<OccurrenceSource> {
+        val matched = LinkedHashSet<OccurrenceSource>(2)
+        if (cron.matches(label)) {
+            matched += OccurrenceSource.CRON
+        }
+        if (label in explicitMinutes) {
+            matched += OccurrenceSource.EXPLICIT
+        }
+        return matched
+    }
+
+    /** Labels ordered by nominal minute, merged from cron and explicit minutes without duplication. */
+    fun labels(from: LocalDateTime, until: LocalDateTime): Sequence<LocalDateTime> = sequence {
+        val explicit = explicitMinutes.filter { it >= from && it < until }.sorted().iterator()
+        val cron = cron.between(from, until).iterator()
+        var pendingExplicit: LocalDateTime? = if (explicit.hasNext()) explicit.next() else null
+        var pendingCron: LocalDateTime? = if (cron.hasNext()) cron.next() else null
+        while (true) {
+            val next = when {
+                pendingExplicit == null && pendingCron == null -> null
+                pendingExplicit == null -> pendingCron
+                pendingCron == null -> pendingExplicit
+                pendingExplicit!! <= pendingCron!! -> pendingExplicit
+                else -> pendingCron
+            } ?: break
+            if (next == pendingExplicit) {
+                pendingExplicit = if (explicit.hasNext()) explicit.next() else null
+            }
+            if (next == pendingCron) {
+                pendingCron = if (cron.hasNext()) cron.next() else null
+            }
+            yield(next)
+        }
     }
 }
 

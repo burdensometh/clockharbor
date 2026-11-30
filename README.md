@@ -42,9 +42,12 @@ A schedule revision contains these fields.
   "foldPolicy": "BOTH",
   "lateness": {"mode": "MAX_AGE", "maxAgeMillis": 120000},
   "action": {"id": "record", "subject": "morning-check", "text": "fixture"},
-  "retry": {"maxAttempts": 3, "delayMillis": 1000}
+  "retry": {"maxAttempts": 3, "delayMillis": 1000},
+  "explicitMinutes": ["2024-03-10T03:15"]
 }
 ```
+
+`explicitMinutes` is optional and holds at most 64 distinct minute-aligned local labels. Each one is a single occurrence on this revision. When an explicit minute coincides with a cron label, both reasons merge into one occurrence whose `sources` are `["CRON","EXPLICIT"]`; an explicit minute that cron does not select still fires. When a revision switch lands in the middle of a fall-back fold, each fold is owned by the revision whose resolved UTC instant falls in its activation interval, so the two folds of one local label may belong to different revisions and clock offsets.
 
 This example matches the start clock in the demo profile. For wall clock runs, choose a future UTC minute and a timezone artifact that covers it. Registering an already known zone and version with identical content is idempotent. A matching version with different content is rejected. Use the actual installed provider version to freeze a timezone from the JDK.
 
@@ -58,6 +61,7 @@ This example matches the start clock in the demo profile. For wall clock runs, c
 
 - Cron has five fields in minute, hour, month day, month and weekday order. Weekdays are 0–6 with Sunday 0. Lists, ranges and stepped ranges or wildcards are supported. Bare `*` is unrestricted. Restricted month-day and weekday fields are ORed. A nonexistent day of month contributes no label. Local labels are minute aligned and use Gregorian civil dates from 2000 through 2099.
 - The selected immutable revision owns projections whose resolved UTC falls in its half-open activation interval. A gap policy can skip a label or shift it by the offset difference. The skip record is anchored at the transition with no time eligible for firing. Fold ordinals are assigned across the two distinct UTC instants before policy selection. Two labels shifted to one instant remain two separate occurrence keys.
+- A revision's labels are the union of its cron matches and its `explicitMinutes`. A label reached both ways is a single occurrence key carrying `sources: ["CRON","EXPLICIT"]`; a label reached only one way carries that single source. Explicit minutes obey the same gap, fold, lateness and revision-window rules as cron labels. Revision ownership is decided by resolved UTC, not the local label, so a revision switch during the repeated hour splits the two folds between revisions. The stored source set, the revision ownership and the resolved offset are all preserved in the chronicle archive and rechecked by audit after restore.
 - The planner freezes its UTC interval, publication cutoff and effective as-of time when it opens a sweep. Each page atomically commits occurrence rows and its full ordered cursor. Only a completed window advances coverage. The `MAX_AGE` policy records a skip for a due instant strictly older than the as-of time minus the configured age. Zone coverage failure leaves the last complete frontier in place. Install a new revision with broader coverage before the current artifact's coverage ends.
 - Claims are assigned in earliest due order with deterministic ties among currently eligible rows. A lease expires at its deadline. The current token fences renewals, worker authorization and ordinary completion. A known no-effect result follows the bound retry policy. A missing or uncertain reply can be reconciled with the independent effect ledger. The token and effect are checked with a consistent lock order. The same occurrence and action produce at most one committed effect, even if an earlier worker exited around the commit.
 - A persistent drain closes admission for new work, retries and takeovers. It allows existing valid claims to complete or renew and accepts trusted effect evidence. Repeating a drain request ID reports the original epoch without closing a subsequently reopened gate. Explicit resume compares the current epoch and opens the next one. Timeout reports remaining in-flight keys and keeps the gate closed. The planner can still materialize new rows while drain is closed.

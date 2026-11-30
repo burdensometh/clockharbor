@@ -153,9 +153,16 @@ class V1Codec {
     }
 
     private fun readRow(table: DumpTable, row: JsonObject): Array<Any?> {
-        row.fields(table.columnNames)
+        // Older archives omit columns introduced later; those fall back to their default.
+        val present = row.keySet()
+        require(present - table.columnNames == emptySet<String>()) { "unknown ${table.name} columns" }
+        require(table.columns.filter { it.name !in present }.all { it.absent }) {
+            "missing ${table.name} columns: ${table.columnNames - present}"
+        }
         return table.columns.map { column ->
-            if (row.get(column.name).isJsonNull) {
+            if (column.name !in present) {
+                null
+            } else if (row.get(column.name).isJsonNull) {
                 require(column.optional) { "${table.name}.${column.name} cannot be null" }
                 null
             } else {

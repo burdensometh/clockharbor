@@ -74,6 +74,7 @@ internal val journalSchema = listOf(
         attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts>=0 AND attempts<=16),
         retry_at INTEGER,
         failure TEXT,
+        sources TEXT CHECK(sources IS NULL OR sources IN ('CRON','EXPLICIT','CRON,EXPLICIT')),
         UNIQUE(schedule,revision,nominal,fold),
         FOREIGN KEY(schedule,revision) REFERENCES revisions(schedule,number),
         CHECK((due IS NULL)=(state='SKIPPED_GAP'))

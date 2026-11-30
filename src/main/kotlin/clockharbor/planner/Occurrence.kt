@@ -1,6 +1,7 @@
 package clockharbor.planner
 
 import clockharbor.calendar.CivilTime
+import clockharbor.calendar.OccurrenceSource
 import clockharbor.calendar.Revision
 import clockharbor.calendar.checkedId
 import clockharbor.calendar.isDigest
@@ -58,6 +59,7 @@ data class Occurrence(
     val attempts: Int = 0,
     val retryAt: Long? = null,
     val failure: String? = null,
+    val sources: Set<OccurrenceSource> = setOf(OccurrenceSource.CRON),
 ) {
     val order: SortKey get() = SortKey(anchor, key)
 
@@ -73,12 +75,13 @@ data class Occurrence(
             "gap skip state and policy disagree"
         }
         require((key.fold == 1) == (decision == Decision.FOLD_LATE)) { "inconsistent fold ordinal" }
+        require(sources.isNotEmpty() && sources.size <= OccurrenceSource.entries.size) { "invalid occurrence sources" }
     }
 
     fun compatible(revision: Revision): Boolean {
         return key.scheduleId == revision.scheduleId && key.revision == revision.number &&
             actionSha256 == revision.actionSha256 &&
-            revision.draft.cron.matches(CivilTime.label(key.nominal))
+            revision.draft.sources(CivilTime.label(key.nominal)) == sources
     }
 }
 

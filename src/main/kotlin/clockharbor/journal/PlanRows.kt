@@ -1,6 +1,7 @@
 package clockharbor.journal
 
 import clockharbor.calendar.CivilTime
+import clockharbor.calendar.OccurrenceSource
 import clockharbor.calendar.Revision
 import clockharbor.calendar.RevisionDraft
 import clockharbor.calendar.RevisionSlice
@@ -154,12 +155,12 @@ private fun PlanTx.insertOccurrence(row: Occurrence) {
         """
         INSERT INTO occurrences(
             occurrence_key,schedule,revision,nominal,fold,anchor,due,offset_minutes,decision,window_id,
-            as_of,action_digest,state,attempts,retry_at,failure
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            as_of,action_digest,state,attempts,retry_at,failure,sources
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         row.key.external(), row.key.scheduleId, row.key.revision, row.key.nominal, row.key.fold, row.anchor,
         row.due, row.offsetMinutes, row.decision.name, row.window, row.asOf, row.actionSha256,
-        row.state.name, row.attempts, row.retryAt, row.failure,
+        row.state.name, row.attempts, row.retryAt, row.failure, sourcesText(row.sources),
     ) == 1)
 }
 
@@ -202,9 +203,26 @@ internal fun occurrenceRow(row: ResultSet): Occurrence {
         key, row.getLong("anchor"), row.optionalLong("due"), row.optionalInt("offset_minutes"),
         Decision.valueOf(row.getString("decision")), row.getLong("window_id"), row.getLong("as_of"),
         row.getString("action_digest"), OccurrenceState.valueOf(row.getString("state")), row.getInt("attempts"),
-        row.optionalLong("retry_at"), row.getString("failure"),
+        row.optionalLong("retry_at"), row.getString("failure"), sourceSet(row.getString("sources")),
     )
 }
+
+// Historical rows predate provenance tracking; a NULL column means the label came from cron alone.
+internal fun sourceSet(text: String?): Set<OccurrenceSource> {
+    if (text == null) {
+        return setOf(OccurrenceSource.CRON)
+    }
+    val sources = text.split(',').map { OccurrenceSource.valueOf(it) }.toSet()
+    require(sources.isNotEmpty()) { "stored occurrence has no sources" }
+    return sources
+}
+
+internal fun sourcesText(sources: Set<OccurrenceSource>): String? =
+    if (sources == setOf(OccurrenceSource.CRON)) {
+        null
+    } else {
+        OccurrenceSource.entries.filter { it in sources }.joinToString(",")
+    }
 
 internal fun windowRow(row: ResultSet): PlanWindow {
     val cursor = row.getString("cursor_key")?.let { raw ->
